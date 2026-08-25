@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-import { env } from '../env';
+import { encryptionKey } from '../env';
 
 /**
  * Authenticated encryption for third-party credentials at rest.
@@ -19,9 +19,9 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // 96 bits, the standard nonce size for GCM
 const VERSION = 'v1';
 
-function key(): Buffer {
-  return Buffer.from(env().ENCRYPTION_KEY, 'base64');
-}
+// Validated on use, not at startup: an instance that never connects a
+// tracker needs no key. See encryptionKey() in ../env.
+const key = encryptionKey;
 
 export function encryptSecret(plainText: string): string {
   const iv = randomBytes(IV_LENGTH);

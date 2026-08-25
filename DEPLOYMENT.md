@@ -102,34 +102,36 @@ DATABASE_URL="postgresql://…direct…" pnpm db:seed
 Add these under **Settings → Environment Variables**, for Production (and
 Preview, if you want previews to work — point them at a _separate_ database).
 
-### Required
+### Required — just three
 
-| Name                  | Value                    |
-| --------------------- | ------------------------ |
-| `DATABASE_URL`        | Pooled connection string |
-| `DIRECT_DATABASE_URL` | Direct connection string |
-| `AUTH_SECRET`         | From step 2              |
-| `ENCRYPTION_KEY`      | From step 2              |
-| `AUTH_TRUST_HOST`     | `true`                   |
+| Name                  | Value                                                     |
+| --------------------- | --------------------------------------------------------- |
+| `DATABASE_URL`        | Pooled connection string                                  |
+| `DIRECT_DATABASE_URL` | Direct connection string (the same URL without `-pooler`) |
+| `AUTH_SECRET`         | From step 2                                               |
 
-### Recommended
+That is genuinely all. Everything else has a working default.
 
-| Name                       | Value             | Why                                                |
-| -------------------------- | ----------------- | -------------------------------------------------- |
-| `REALTIME_MODE`            | `notify`          | `poll` if you had to skip the direct connection    |
-| `NEXT_PUBLIC_DEMO_MODE`    | `false`           | Hides the demo button on the login page            |
-| `ALLOW_GUEST_ACCESS`       | `true` or `false` | Whether people can join by code without an account |
-| `UPSTASH_REDIS_REST_URL`   | from Upstash      | **See the rate-limiting note below**               |
-| `UPSTASH_REDIS_REST_TOKEN` | from Upstash      |                                                    |
+> **Do not create variables you are not setting.** A blank value used to break
+> the build — `AUTH_URL: Invalid URL`, `REALTIME_POLL_MS: Too small` — because
+> an empty string counts as "present" and defeats the default. The app now
+> treats blank as absent, but the tidier habit is to delete the variable.
 
 ### Optional
 
-| Name                                    | Notes                                                           |
-| --------------------------------------- | --------------------------------------------------------------- |
-| `AUTH_URL`                              | Only needed behind a proxy that rewrites `Host`                 |
-| `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | Enables the GitHub sign-in button                               |
-| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Enables the Google sign-in button                               |
-| `REALTIME_STREAM_MAX_MS`                | Default 50000. Must stay under the stream route's `maxDuration` |
+| Name                                    | Why you might set it                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_DEMO_MODE`                 | `true` shows the demo-session button on the login page. Off by default          |
+| `ALLOW_GUEST_ACCESS`                    | `false` requires an account to join. Default `true`                             |
+| `REALTIME_MODE`                         | `poll` if you cannot get a direct connection at all                             |
+| `ENCRYPTION_KEY`                        | Only to connect Jira. Base64 32 bytes. Without it the rest of the app runs fine |
+| `UPSTASH_REDIS_REST_URL` + `_TOKEN`     | Reliable rate limiting across instances — see the note below                    |
+| `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` | Enables the GitHub sign-in button                                               |
+| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Enables the Google sign-in button                                               |
+| `REALTIME_STREAM_MAX_MS`                | Default 50000. Must stay under the stream route's `maxDuration`                 |
+
+There is deliberately **no `AUTH_URL`**: Auth.js derives the origin from the
+request, and `AUTH_TRUST_HOST` already defaults to true.
 
 An OAuth provider only appears on the login page when **both** of its
 variables are set, so leaving them blank simply hides the button.

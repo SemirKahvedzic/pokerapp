@@ -5,6 +5,16 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # E2E is opt-in - see the job below.
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: 'Also run the end-to-end suite'
+        type: boolean
+        default: true
+  schedule:
+    # Monday 04:00 UTC, so drift in the full browser journey still gets caught.
+    - cron: '0 4 * * 1'
 
 # A newer push makes an in-flight run for the same branch pointless.
 concurrency:
@@ -89,7 +99,14 @@ jobs:
   e2e:
     name: End-to-end (two browsers)
     runs-on: ubuntu-latest
-    # Slow and the most valuable; no point running it if `verify` is red.
+    # Deliberately NOT on every push: it builds the app and drives two
+    # browsers for several minutes, and the unit and integration suites
+    # already cover the rules it exercises. Run it from the Actions tab
+    # before a release, or let the weekly schedule catch drift.
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_e2e)
+    # No point running it if `verify` is red.
     needs: verify
 
     services:

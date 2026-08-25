@@ -6,6 +6,9 @@ import { z } from 'zod';
  * Importing this module from client code is a build error by design: it reads
  * secrets. Anything the browser needs must go through `publicEnv` below, whose
  * values are inlined by Next.js at build time.
+ *
+ * Only variables the application actually reads appear here. Validating one we
+ * never use just invents a way for a deploy to fail.
  */
 
 const booleanFromString = z
@@ -29,7 +32,6 @@ const serverSchema = z.object({
       32,
       'AUTH_SECRET must be at least 32 characters; generate with `openssl rand -base64 32`',
     ),
-  AUTH_URL: z.url().optional(),
   AUTH_TRUST_HOST: booleanFromString.default(true),
 
   AUTH_GITHUB_ID: z.string().optional(),
@@ -37,14 +39,13 @@ const serverSchema = z.object({
   AUTH_GOOGLE_ID: z.string().optional(),
   AUTH_GOOGLE_SECRET: z.string().optional(),
 
-  /** Base64-encoded 32-byte AES-256-GCM key protecting third-party tokens. */
-  ENCRYPTION_KEY: z.string().refine((value) => {
-    try {
-      return Buffer.from(value, 'base64').length === 32;
-    } catch {
-      return false;
-    }
-  }, 'ENCRYPTION_KEY must be a base64-encoded 32-byte key'),
+  /**
+   * AES-256-GCM key protecting third-party credentials at rest. Optional
+   * because it is only needed to connect an issue tracker - the app should not
+   * refuse to boot over a feature nobody is using. `encryptionKey()` below
+   * validates it at the point of use instead.
+   */
+  ENCRYPTION_KEY: z.string().optional(),
 
   REALTIME_MODE: z.enum(['notify', 'poll']).default('notify'),
   REALTIME_STREAM_MAX_MS: z.coerce.number().int().positive().default(50_000),
@@ -59,22 +60,49 @@ const serverSchema = z.object({
 
 export type ServerEnv = z.infer<typeof serverSchema>;
 
+/**
+ * Treat a blank variable as an absent one.
+ *
+ * Hosting dashboards make it easy to create a variable and leave its value
+ * empty, and CI systems inject empty strings for unset secrets. Zod counts
+ * `''` as present, so `.optional()` and `.default()` never apply: a blank
+ * `REALTIME_POLL_MS` fails as "expected number to be >0" instead of quietly
+ * taking its default, and a blank `AUTH_URL` fails as "Invalid URL".
+ *
+ * Deleting a variable and blanking it should mean the same thing.
+ */
+export function stripBlanks(
+  source: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  const result: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(source)) {
+    result[key] = typeof value === 'string' && value.trim() === '' ? undefined : value;
+  }
+  return result;
+}
+
 function loadServerEnv(): ServerEnv {
+  const source = stripBlanks(process.env);
+
   // `next build` and static analysis tools run without a populated .env. They
   // never execute request code, so validation is skippable there but not at
   // runtime, where a missing secret must fail loudly instead of silently
-  // degrading (e.g. an unset ENCRYPTION_KEY writing unreadable tokens).
+  // degrading.
   if (process.env['SKIP_ENV_VALIDATION'] === 'true') {
-    return serverSchema.partial().parse(process.env) as ServerEnv;
+    return serverSchema.partial().parse(source) as ServerEnv;
   }
 
-  const parsed = serverSchema.safeParse(process.env);
+  const parsed = serverSchema.safeParse(source);
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
       .join('\n');
     throw new Error(
-      `Invalid environment variables:\n${issues}\n\nCopy .env.example to .env and fill in the missing values.`,
+      `Invalid environment variables:\n${issues}\n\n` +
+        'Locally: copy .env.example to .env and fill in the missing values.\n' +
+        'On a hosting platform only DATABASE_URL and AUTH_SECRET are required, ' +
+        'plus DIRECT_DATABASE_URL for realtime. Everything else has a default - ' +
+        'delete the variable rather than setting it to an empty value.',
     );
   }
   return parsed.data;
@@ -95,6 +123,34 @@ export function env(): ServerEnv {
 export function directDatabaseUrl(): string {
   const config = env();
   return config.DIRECT_DATABASE_URL ?? config.DATABASE_URL;
+}
+
+/**
+ * The encryption key, validated here rather than at startup.
+ *
+ * Called only when a third-party credential is actually being encrypted or
+ * decrypted, so an instance that never connects a tracker needs no key - but
+ * one that does cannot silently write tokens it will never read back.
+ */
+export function encryptionKey(): Buffer {
+  const raw = env().ENCRYPTION_KEY;
+
+  if (!raw) {
+    throw new Error(
+      'ENCRYPTION_KEY is not set. It is required to store third-party ' +
+        'credentials such as a Jira API token. Generate one with ' +
+        '`openssl rand -base64 32`.',
+    );
+  }
+
+  const key = Buffer.from(raw, 'base64');
+  if (key.length !== 32) {
+    throw new Error(
+      `ENCRYPTION_KEY must be a base64-encoded 32-byte key; got ${key.length} bytes.`,
+    );
+  }
+
+  return key;
 }
 
 /** Which OAuth providers are fully configured, and therefore rendered. */
