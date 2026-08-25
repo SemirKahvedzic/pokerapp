@@ -12,8 +12,20 @@ import { GlobalRole } from '@/generated/prisma/enums';
  * configuration in src/auth.ts extends it.
  */
 
-/** Routes reachable without signing in. */
-const PUBLIC_ROUTES = ['/', '/login', '/register', '/join', '/demo'] as const;
+/**
+ * Routes reachable without signing in.
+ *
+ * `/api/health` is here because an uptime check and a deploy verification step
+ * have no credentials. It reports only whether the database is reachable.
+ */
+const PUBLIC_ROUTES = [
+  '/',
+  '/login',
+  '/register',
+  '/join',
+  '/demo',
+  '/api/health',
+] as const;
 
 /** Route prefixes that are public, e.g. joining a session by link. */
 const PUBLIC_PREFIXES = ['/join/', '/api/auth/'] as const;

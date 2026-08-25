@@ -10,11 +10,24 @@ import { sessionIdParamsSchema } from '@/lib/validation/session';
 /**
  * Server-sent events for one session.
  *
- * Must run on the Node runtime: the fallback-free path holds a Postgres
- * LISTEN connection, which the Edge runtime cannot do.
+ * Must run on the Node runtime: the notify path holds a Postgres LISTEN
+ * connection, which the Edge runtime cannot do.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/**
+ * How long the platform may keep this function alive, in seconds.
+ *
+ * This has to exceed REALTIME_STREAM_MAX_MS (50s by default), or the platform
+ * kills the stream before it closes itself and every client reconnects on a
+ * truncated response instead of a clean boundary. Vercel's default for a Node
+ * function is 10s, which would mean a reconnect every ten seconds.
+ *
+ * 60 is the Hobby ceiling. On Pro you may raise both this and
+ * REALTIME_STREAM_MAX_MS for fewer handoffs.
+ */
+export const maxDuration = 60;
 
 export const GET = route({
   auth: 'required',

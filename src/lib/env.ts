@@ -111,6 +111,5 @@ export function enabledOAuthProviders(): ReadonlyArray<'github' | 'google'> {
  * be referenced as full literal `process.env.NEXT_PUBLIC_*` expressions.
  */
 export const publicEnv = {
-  appUrl: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
   demoMode: process.env.NEXT_PUBLIC_DEMO_MODE === 'true',
 } as const;

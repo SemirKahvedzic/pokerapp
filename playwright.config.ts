@@ -52,7 +52,6 @@ export default defineConfig({
     stderr: 'pipe',
     env: {
       ...process.env,
-      NEXT_PUBLIC_APP_URL: baseURL,
       AUTH_URL: baseURL,
       AUTH_TRUST_HOST: 'true',
     },

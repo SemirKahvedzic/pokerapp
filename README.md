@@ -93,50 +93,32 @@ Slightly higher latency, identical correctness.
 
 ## Documentation
 
-| Document                             | Contents                                       |
-| ------------------------------------ | ---------------------------------------------- |
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | Layers, module map, the decisions and why      |
-| [DATABASE.md](./DATABASE.md)         | Schema, relationships, indexes, cascade rules  |
-| [API.md](./API.md)                   | Every endpoint, payloads and status codes      |
-| [REALTIME.md](./REALTIME.md)         | SSE lifecycle, the event catalogue, reconnects |
-| [SECURITY.md](./SECURITY.md)         | The threat model and what enforces each rule   |
-| [TESTING.md](./TESTING.md)           | What is tested where, and how to run it        |
+| Document                             | Contents                                          |
+| ------------------------------------ | ------------------------------------------------- |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | Layers, module map, the decisions and why         |
+| [DATABASE.md](./DATABASE.md)         | Schema, relationships, indexes, cascade rules     |
+| [API.md](./API.md)                   | Every endpoint, payloads and status codes         |
+| [REALTIME.md](./REALTIME.md)         | SSE lifecycle, the event catalogue, reconnects    |
+| [SECURITY.md](./SECURITY.md)         | The threat model and what enforces each rule      |
+| [TESTING.md](./TESTING.md)           | What is tested where, and how to run it           |
+| [DEPLOYMENT.md](./DEPLOYMENT.md)     | Vercel setup, environment variables, verification |
 
 ---
 
 ## Deployment
 
-The app is a standard Next.js application and runs anywhere Node does.
+See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for a step-by-step Vercel setup
+(database, secrets, environment variables, migrations and verification), and
+for self-hosting notes.
 
-### Vercel (or similar serverless)
+The two things that most often go wrong:
 
-1. Set the environment variables from `.env.example`, including a
-   **`DIRECT_DATABASE_URL`** that is not behind a transaction pooler.
-2. Keep `REALTIME_STREAM_MAX_MS` below the platform's function timeout - the
-   default of 50 s suits Vercel's 60 s Hobby limit. The stream closes itself
-   before the platform kills it and the browser reconnects, replaying anything
-   it missed.
-3. Run `pnpm db:deploy` as the release command.
-4. Rate limiting: set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
-   Without them the limiter is per-instance, which on serverless means
-   effectively no limit.
-
-### Self-hosted / Docker
-
-`docker-compose.yml` ships the databases. For the app itself, build and run:
-
-```bash
-pnpm install --frozen-lockfile
-pnpm db:deploy
-pnpm build
-pnpm start
-```
-
-Put it behind a TLS-terminating proxy and ensure the proxy does **not** buffer
-responses - the SSE endpoint already sends `X-Accel-Buffering: no` for nginx,
-but other proxies may need their own setting.
-
----
+- **`DIRECT_DATABASE_URL` must be a session-mode connection.** A
+  transaction-mode pooler accepts `LISTEN` and silently delivers nothing, so
+  the app works but nobody sees anyone else vote.
+- **Migrations do not run during the build**, deliberately — a preview deploy
+  would otherwise migrate production. Run `pnpm db:deploy` against the
+  production database yourself.
 
 ## What is implemented, and what is not
 
