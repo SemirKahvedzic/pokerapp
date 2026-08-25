@@ -30,17 +30,6 @@ pnpm db:seed          # realistic demo data
 pnpm dev              # http://localhost:3000
 ```
 
-The seed prints the accounts it created. They all share the password
-`planningpoker`:
-
-| Email                       | Role   |
-| --------------------------- | ------ |
-| `alex.johnson@example.com`  | Admin  |
-| `sarah.miller@example.com`  | Member |
-| `michael.brown@example.com` | Member |
-| `david.wilson@example.com`  | Member |
-| `priya.patel@example.com`   | Member |
-
 There is also a ready-made demo session with the code **`DEM-234`**, reachable
 from the login page, so you can see the product without building a backlog.
 
