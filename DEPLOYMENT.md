@@ -34,6 +34,12 @@ the direct one does not. Copy both.
 > If you genuinely cannot get a direct connection, set `REALTIME_MODE=poll`
 > and point `DIRECT_DATABASE_URL` at the pooled URL. Correctness is unchanged;
 > updates arrive up to `REALTIME_POLL_MS` later.
+>
+> **You are not relied upon to get this right.** The app inspects the URL on
+> startup: a `-pooler` host, port 6543 or `pgbouncer=true` is recognised,
+> logged as an error, and realtime falls back to polling rather than pretending
+> to work. `/api/health` reports the mode actually in use, so a mistake shows
+> up as `"realtime":"poll"` when you expected `"notify"`.
 
 ---
 
@@ -145,6 +151,10 @@ curl https://<your-app>.vercel.app/api/health
 
 `"database":"down"` means the app is running but cannot reach Postgres —
 check `DATABASE_URL` and that the database allows connections from Vercel.
+
+`"realtime":"poll"` when you set `notify` means `DIRECT_DATABASE_URL` is a
+pooled endpoint and the app downgraded itself. The app still works; push
+updates do not. Fix the URL and redeploy.
 
 Then check realtime, which is the part a smoke test misses:
 

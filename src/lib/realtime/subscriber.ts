@@ -2,6 +2,7 @@ import { Client } from 'pg';
 
 import { directDatabaseUrl, env } from '../env';
 import { isRealtimeNotification, REALTIME_CHANNEL } from './events';
+import { inspectListenEndpoint, looksLikeTransactionPooler } from './pooler-detection';
 
 /**
  * Waking SSE streams when something happens.
@@ -150,8 +151,41 @@ export interface WakeSource {
   close(): Promise<void>;
 }
 
+/**
+ * The mode actually in use, which is not always the mode configured.
+ *
+ * `notify` on a transaction-mode pooler accepts LISTEN and delivers nothing,
+ * so we detect that and downgrade rather than appear to work. Reported by
+ * /api/health so the effective behaviour is visible after a deploy.
+ */
+export function effectiveRealtimeMode(): 'notify' | 'poll' {
+  if (env().REALTIME_MODE === 'poll') return 'poll';
+  return looksLikeTransactionPooler(directDatabaseUrl()) ? 'poll' : 'notify';
+}
+
+/** Logged once per process rather than on every stream that opens. */
+let pooledWarningLogged = false;
+
 export async function createWakeSource(sessionId: string): Promise<WakeSource> {
   if (env().REALTIME_MODE === 'poll') {
+    return createPollingWakeSource();
+  }
+
+  // Refuse to LISTEN on an endpoint that will silently swallow it. Falling
+  // back to polling keeps the room working - a second of latency - instead of
+  // leaving it looking connected while nothing is ever delivered.
+  const verdict = inspectListenEndpoint(directDatabaseUrl());
+  if (verdict.pooled) {
+    if (!pooledWarningLogged) {
+      pooledWarningLogged = true;
+      console.error(
+        'REALTIME: DIRECT_DATABASE_URL points at a transaction-mode pooler - ' +
+          `${verdict.reason}\n` +
+          'LISTEN/NOTIFY cannot work through it, so realtime has fallen back ' +
+          'to polling. Set DIRECT_DATABASE_URL to the direct endpoint to ' +
+          'restore push updates.',
+      );
+    }
     return createPollingWakeSource();
   }
 

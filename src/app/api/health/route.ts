@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/db';
-import { env } from '@/lib/env';
+import { effectiveRealtimeMode } from '@/lib/realtime/subscriber';
 
 /**
  * Liveness and readiness.
@@ -25,7 +25,7 @@ export async function GET(): Promise<NextResponse> {
       {
         status: 'ok',
         database: 'up',
-        realtime: env().REALTIME_MODE,
+        realtime: effectiveRealtimeMode(),
         latencyMs: Date.now() - startedAt,
       },
       { headers: { 'Cache-Control': 'no-store' } },

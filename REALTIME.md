@@ -38,9 +38,19 @@ response, and replay makes the handoff lossless.
 ### 2. `LISTEN/NOTIFY` needs a session-level connection
 
 A transaction-mode pooler silently drops `LISTEN` - no error, just no events.
-The subscriber therefore dials `DIRECT_DATABASE_URL`, and `.env.example` says
-so loudly. Where no such connection is available at all, `REALTIME_MODE=poll`
-reads the same event log on a timer. Latency changes; correctness does not.
+The subscriber therefore dials `DIRECT_DATABASE_URL`.
+
+Because that failure is silent, the URL is inspected rather than trusted
+(`pooler-detection.ts`): a Neon `-pooler` host, Supabase's port 6543 or an
+explicit `pgbouncer=true` causes the app to log an error and fall back to
+polling, instead of holding a connection that will never deliver anything.
+`effectiveRealtimeMode()` is what `/api/health` reports, so the downgrade is
+visible.
+
+Note that only the **listener** needs the direct endpoint. `pg_notify` is
+issued from the ordinary pooled connection inside the mutation's transaction,
+and is delivered to any session listening on that database - verified against
+Neon.
 
 ### 3. `pg_notify` payloads cap at 8000 bytes
 
