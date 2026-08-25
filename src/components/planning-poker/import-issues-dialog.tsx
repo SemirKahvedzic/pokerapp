@@ -1,0 +1,313 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Download, ExternalLink, Search } from 'lucide-react';
+import Link from 'next/link';
+import * as React from 'react';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toaster';
+import { sessionQueryKey } from '@/hooks/use-session-stream';
+import type { TrackerIssue, TrackerProject } from '@/integrations/types';
+import { ApiError, api } from '@/lib/api/client';
+import type { IntegrationSummary } from '@/lib/services/integration.service';
+
+/**
+ * Import issues from a connected tracker.
+ *
+ * Nothing here mentions Jira by name except the empty state's link: the
+ * dialog talks to the generic integration endpoints, so a second provider
+ * would appear in the picker without this component changing.
+ */
+export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
+  const [open, setOpen] = React.useState(false);
+  const [integrationId, setIntegrationId] = React.useState<string | null>(null);
+  const [projectKey, setProjectKey] = React.useState<string | null>(null);
+  const [search, setSearch] = React.useState('');
+  const [submittedSearch, setSubmittedSearch] = React.useState('');
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+
+  const queryClient = useQueryClient();
+
+  const integrations = useQuery({
+    queryKey: ['integrations'],
+    queryFn: async () =>
+      (await api.get<{ integrations: IntegrationSummary[] }>('/api/integrations'))
+        .integrations,
+    enabled: open,
+  });
+
+  // Pick the only integration automatically - a one-item dropdown is friction.
+  const activeIntegrationId =
+    integrationId ??
+    (integrations.data?.length === 1 ? (integrations.data[0]?.id ?? null) : null);
+
+  const projects = useQuery({
+    queryKey: ['integrations', activeIntegrationId, 'projects'],
+    queryFn: async () =>
+      (
+        await api.get<{ projects: TrackerProject[] }>(
+          `/api/integrations/${activeIntegrationId}/projects`,
+        )
+      ).projects,
+    enabled: open && !!activeIntegrationId,
+  });
+
+  const issues = useQuery({
+    queryKey: [
+      'integrations',
+      activeIntegrationId,
+      'issues',
+      projectKey,
+      submittedSearch,
+    ],
+    queryFn: async () => {
+      const params = new URLSearchParams({ unestimatedOnly: 'true' });
+      if (projectKey) params.set('projectKey', projectKey);
+      if (submittedSearch) params.set('query', submittedSearch);
+      return (
+        await api.get<{ issues: TrackerIssue[] }>(
+          `/api/integrations/${activeIntegrationId}/issues?${params.toString()}`,
+        )
+      ).issues;
+    },
+    enabled: open && !!activeIntegrationId && !!projectKey,
+  });
+
+  const importIssues = useMutation({
+    mutationFn: () =>
+      api.post<{ imported: number; skipped: number }>(
+        `/api/sessions/${sessionId}/import`,
+        { integrationId: activeIntegrationId, issueKeys: [...selected] },
+      ),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: sessionQueryKey(sessionId) });
+      setSelected(new Set());
+      setOpen(false);
+      toast.success(
+        `Imported ${result.imported} ${result.imported === 1 ? 'story' : 'stories'}`,
+        result.skipped > 0
+          ? { description: `${result.skipped} were already in this session.` }
+          : undefined,
+      );
+    },
+    onError: (error: unknown) => {
+      toast.error(error instanceof ApiError ? error.message : 'The import failed.');
+    },
+  });
+
+  const toggle = (key: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const hasIntegrations = (integrations.data?.length ?? 0) > 0;
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Download />
+          Import
+        </Button>
+      </DialogTrigger>
+
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Import issues</DialogTitle>
+          <DialogDescription>
+            Bring issues from your tracker into this session&apos;s backlog.
+          </DialogDescription>
+        </DialogHeader>
+
+        {integrations.isLoading ? (
+          <Skeleton className="h-40 w-full" />
+        ) : !hasIntegrations ? (
+          <EmptyState
+            title="No tracker connected"
+            description="Connect Jira in settings, then come back to import issues."
+            action={
+              <Button asChild variant="outline">
+                <Link href="/settings/integrations">Connect a tracker</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(integrations.data?.length ?? 0) > 1 ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="import-integration">Tracker</Label>
+                  <Select
+                    value={activeIntegrationId ?? ''}
+                    onValueChange={(value) => {
+                      setIntegrationId(value);
+                      setProjectKey(null);
+                    }}
+                  >
+                    <SelectTrigger id="import-integration">
+                      <SelectValue placeholder="Choose a tracker" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(integrations.data ?? []).map((integration) => (
+                        <SelectItem key={integration.id} value={integration.id}>
+                          {integration.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="import-project">Project</Label>
+                <Select
+                  value={projectKey ?? ''}
+                  onValueChange={setProjectKey}
+                  disabled={projects.isLoading || !activeIntegrationId}
+                >
+                  <SelectTrigger id="import-project">
+                    <SelectValue placeholder="Choose a project" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(projects.data ?? []).map((project) => (
+                      <SelectItem key={project.id} value={project.key}>
+                        {project.key} · {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <form
+              className="flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSubmittedSearch(search);
+              }}
+            >
+              <div className="relative flex-1">
+                <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search issues"
+                  className="pl-8"
+                  disabled={!projectKey}
+                />
+              </div>
+              <Button type="submit" variant="outline" disabled={!projectKey}>
+                Search
+              </Button>
+            </form>
+
+            <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
+              {!projectKey ? (
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  Choose a project to see its unestimated issues.
+                </p>
+              ) : issues.isLoading ? (
+                <div className="space-y-2 p-3">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <Skeleton key={index} className="h-10 w-full" />
+                  ))}
+                </div>
+              ) : (issues.data?.length ?? 0) === 0 ? (
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  No unestimated issues matched.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {(issues.data ?? []).map((issue) => (
+                    <li key={issue.key}>
+                      <label className="flex cursor-pointer items-start gap-3 p-3 hover:bg-muted">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(issue.key)}
+                          onChange={() => toggle(issue.key)}
+                          className="mt-1 size-4 shrink-0 rounded border-input accent-[var(--color-primary)]"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {issue.key}
+                            </span>
+                            <span className="truncate text-sm font-medium">
+                              {issue.title}
+                            </span>
+                            <Badge variant="muted" className="text-[10px]">
+                              {issue.status}
+                            </Badge>
+                          </span>
+                          {issue.description ? (
+                            <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">
+                              {issue.description}
+                            </span>
+                          ) : null}
+                        </span>
+                        <a
+                          href={issue.url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          onClick={(event) => event.stopPropagation()}
+                          className="shrink-0 text-muted-foreground hover:text-foreground"
+                          aria-label={`Open ${issue.key} in the tracker`}
+                        >
+                          <ExternalLink className="size-3.5" />
+                        </a>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+
+        {hasIntegrations ? (
+          <DialogFooter>
+            <span className="mr-auto self-center text-sm text-muted-foreground">
+              {selected.size} selected
+            </span>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => importIssues.mutate()}
+              loading={importIssues.isPending}
+              disabled={selected.size === 0}
+            >
+              Import {selected.size > 0 ? selected.size : ''}
+            </Button>
+          </DialogFooter>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}

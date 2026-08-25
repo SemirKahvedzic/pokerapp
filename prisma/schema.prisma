@@ -1,0 +1,563 @@
+// Roarington Poker - database schema
+//
+// Naming: Prisma models are PascalCase, physical tables are snake_case via @@map.
+//
+// NOTE ON THE "Session" NAME
+// The Auth.js Prisma adapter requires models named exactly User, Account,
+// Session and VerificationToken. "Session" therefore belongs to Auth.js, and
+// the domain concept (a planning meeting) is modelled as PlanningSession.
+// This removes the ambiguity that would otherwise exist between an auth
+// session and a planning session.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ===========================================================================
+// Enums
+// ===========================================================================
+
+enum GlobalRole {
+  ADMIN
+  MEMBER
+}
+
+enum TeamRole {
+  LEAD
+  MEMBER
+}
+
+enum SessionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum ParticipantRole {
+  MODERATOR
+  VOTER
+  OBSERVER
+}
+
+enum StoryStatus {
+  PENDING
+  VOTING
+  REVEALED
+  ESTIMATED
+  SKIPPED
+}
+
+enum StoryPriority {
+  LOWEST
+  LOW
+  MEDIUM
+  HIGH
+  HIGHEST
+}
+
+enum RoundState {
+  VOTING
+  REVEALED
+  CLOSED
+}
+
+enum EstimationScaleType {
+  FIBONACCI
+  MODIFIED_FIBONACCI
+  TSHIRT
+  POWERS_OF_TWO
+  CUSTOM
+}
+
+enum TimerMode {
+  NONE
+  COUNT_UP
+  PER_STORY
+}
+
+enum IntegrationProvider {
+  JIRA
+}
+
+enum IntegrationScope {
+  ORGANIZATION
+  TEAM
+  USER
+}
+
+enum NotificationType {
+  SESSION_INVITE
+  SESSION_STARTING
+  SESSION_READY
+  PARTICIPANT_JOINED
+  SESSION_COMPLETED
+  ESTIMATE_FINALIZED
+}
+
+/// Every mutation appends one of these to session_events. The SSE layer
+/// replays them by seq, which makes reconnects lossless and every event
+/// idempotent on the client.
+enum SessionEventType {
+  USER_JOINED
+  USER_LEFT
+  PRESENCE_UPDATED
+  VOTE_SUBMITTED
+  VOTE_RETRACTED
+  ALL_VOTED
+  VOTES_REVEALED
+  VOTES_RESET
+  REVOTE_STARTED
+  ESTIMATE_FINALIZED
+  STORY_CHANGED
+  STORY_CREATED
+  STORY_UPDATED
+  STORY_DELETED
+  STORIES_REORDERED
+  STORY_SKIPPED
+  TIMER_UPDATED
+  SETTINGS_UPDATED
+  SESSION_STARTED
+  SESSION_COMPLETED
+}
+
+// ===========================================================================
+// Identity - Auth.js compatible
+// ===========================================================================
+
+model User {
+  id            String     @id @default(cuid())
+  /// Null for guests, who are real rows (so votes keep clean foreign keys)
+  /// but have no credentials and no way to sign in again.
+  email         String?    @unique
+  emailVerified DateTime?
+  name          String
+  image         String?
+  /// Argon2id hash. Null for guests and OAuth-only accounts.
+  passwordHash  String?
+  globalRole    GlobalRole @default(MEMBER)
+  isGuest       Boolean    @default(false)
+  isActive      Boolean    @default(true)
+  lastActiveAt  DateTime   @default(now())
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  accounts         Account[]
+  authSessions     Session[]
+  teamMemberships  TeamMember[]
+  createdTeams     Team[]               @relation("TeamCreatedBy")
+  createdSessions  PlanningSession[]    @relation("SessionCreatedBy")
+  participations   SessionParticipant[]
+  votes            Vote[]
+  assignedStories  Story[]              @relation("StoryAssignee")
+  finalizedStories Story[]              @relation("StoryFinalizedBy")
+  revealedRounds   VoteRound[]          @relation("RoundRevealedBy")
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  emittedEvents    SessionEvent[]       @relation("EventActor")
+  integrations     Integration[]        @relation("IntegrationOwner")
+  updatedSettings  AppSetting[]
+
+  @@index([isGuest, createdAt])
+  @@index([globalRole])
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+/// Auth.js database sessions. The app runs the JWT strategy (required by the
+/// Credentials provider), so this table stays empty - it exists so the adapter
+/// contract is satisfied and so moving to database sessions is a config change.
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ===========================================================================
+// Teams
+// ===========================================================================
+
+model Team {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy    User?             @relation("TeamCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  members      TeamMember[]
+  sessions     PlanningSession[]
+  integrations Integration[]     @relation("IntegrationTeam")
+
+  @@index([createdById])
+  @@map("teams")
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  userId   String
+  role     TeamRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+  @@map("team_members")
+}
+
+// ===========================================================================
+// Planning sessions
+// ===========================================================================
+
+model PlanningSession {
+  id          String        @id @default(cuid())
+  /// Human-friendly join code, formatted ABC-123.
+  code        String        @unique
+  name        String
+  description String?
+  teamId      String?
+  createdById String
+  status      SessionStatus @default(DRAFT)
+
+  // Estimation configuration
+  scaleType   EstimationScaleType @default(FIBONACCI)
+  /// Ordered card values. Denormalised from scaleType so that changing the
+  /// built-in presets later never rewrites the meaning of historic sessions.
+  scaleValues String[]
+
+  // Access + behaviour
+  passwordHash    String?
+  autoReveal      Boolean @default(true)
+  allowObservers  Boolean @default(true)
+  anonymousVoting Boolean @default(false)
+  allowGuests     Boolean @default(true)
+  isDemo          Boolean @default(false)
+
+  // Timer
+  timerMode          TimerMode @default(COUNT_UP)
+  perStorySeconds    Int?
+  timerStartedAt     DateTime?
+  timerAccumulatedMs Int       @default(0)
+
+  // Progress
+  currentStoryId String?   @unique
+  startedAt      DateTime?
+  completedAt    DateTime?
+
+  /// Monotonic per-session event counter. Allocated under a row lock on this
+  /// record, which both guarantees gap-free ordering for SSE replay and
+  /// serialises concurrent state transitions for the same session.
+  eventSeq Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  team         Team?                @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  createdBy    User                 @relation("SessionCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  currentStory Story?               @relation("CurrentStory", fields: [currentStoryId], references: [id], onDelete: SetNull)
+  stories      Story[]              @relation("SessionStories")
+  participants SessionParticipant[]
+  events       SessionEvent[]
+  result       SessionResult?
+
+  @@index([teamId, createdAt])
+  @@index([createdById, createdAt])
+  @@index([status, createdAt])
+  @@map("planning_sessions")
+}
+
+model SessionParticipant {
+  id        String          @id @default(cuid())
+  sessionId String
+  userId    String
+  role      ParticipantRole @default(VOTER)
+  joinedAt  DateTime        @default(now())
+  /// Refreshed by the client heartbeat; presence is derived from its age.
+  lastSeenAt DateTime       @default(now())
+  leftAt     DateTime?
+
+  session PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+  @@index([sessionId, lastSeenAt])
+  @@index([userId])
+  @@map("session_participants")
+}
+
+// ===========================================================================
+// Stories and voting
+// ===========================================================================
+
+model Story {
+  id        String @id @default(cuid())
+  sessionId String
+  /// Fractional ordering: inserting or moving a story only rewrites one row
+  /// (the midpoint between its new neighbours) instead of renumbering the list.
+  position  Float
+
+  title       String
+  description String?
+  priority    StoryPriority @default(MEDIUM)
+  labels      String[]
+  assigneeId  String?
+  status      StoryStatus   @default(PENDING)
+
+  // External tracker linkage (e.g. Jira "PROJ-123")
+  externalKey      String?
+  externalUrl      String?
+  externalProvider IntegrationProvider?
+
+  // Outcome
+  finalEstimate        String?
+  finalNumericEstimate Float?
+  finalizedById        String?
+  finalizedAt          DateTime?
+  votingStartedAt      DateTime?
+  estimationDurationMs Int?
+  estimatePushedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  session          PlanningSession  @relation("SessionStories", fields: [sessionId], references: [id], onDelete: Cascade)
+  assignee         User?            @relation("StoryAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  finalizedBy      User?            @relation("StoryFinalizedBy", fields: [finalizedById], references: [id], onDelete: SetNull)
+  rounds           VoteRound[]
+  currentOfSession PlanningSession? @relation("CurrentStory")
+
+  @@unique([sessionId, externalKey])
+  @@index([sessionId, position])
+  @@index([sessionId, status])
+  @@map("stories")
+}
+
+/// One voting round for a story. A re-vote opens a new round rather than
+/// mutating the old one, so the full estimation history is preserved.
+model VoteRound {
+  id          String     @id @default(cuid())
+  storyId     String
+  roundNumber Int
+  state       RoundState @default(VOTING)
+
+  startedAt    DateTime  @default(now())
+  revealedAt   DateTime?
+  revealedById String?
+  closedAt     DateTime?
+
+  // Statistics, computed once at reveal so historic rounds never drift.
+  average      Float?
+  median       Float?
+  minValue     Float?
+  maxValue     Float?
+  consensus    Boolean?
+  /// Map of card value -> number of votes, e.g. {"5": 3, "8": 1}.
+  distribution Json?
+
+  story      Story  @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  revealedBy User?  @relation("RoundRevealedBy", fields: [revealedById], references: [id], onDelete: SetNull)
+  votes      Vote[]
+
+  @@unique([storyId, roundNumber])
+  @@index([storyId])
+  @@map("vote_rounds")
+}
+
+model Vote {
+  id      String @id @default(cuid())
+  roundId String
+  userId  String
+  /// The raw card face, e.g. "5", "XL", "?" or "infinity".
+  value   String
+  /// Numeric projection used for statistics. Null for non-numeric cards
+  /// ("?", "infinity", t-shirt sizes), which are excluded from averages.
+  numericValue Float?
+
+  submittedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  round VoteRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, userId])
+  @@index([userId])
+  @@map("votes")
+}
+
+/// Immutable snapshot written when a session is completed, so summary and
+/// history pages never have to recompute across every round.
+model SessionResult {
+  id               String   @id @default(cuid())
+  sessionId        String   @unique
+  totalStories     Int
+  estimatedStories Int
+  skippedStories   Int
+  pendingStories   Int
+  durationMs       Int
+  averageEstimate  Float?
+  /// Share of estimated stories whose deciding round was unanimous, 0..1.
+  consensusRate    Float
+  totalRounds      Int
+  participantCount Int
+  computedAt       DateTime @default(now())
+
+  session PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("session_results")
+}
+
+// ===========================================================================
+// Real-time event log
+// ===========================================================================
+
+model SessionEvent {
+  id        String           @id @default(cuid())
+  sessionId String
+  /// Gap-free and strictly increasing within a session. Doubles as the SSE
+  /// cursor (Last-Event-ID), which is what makes replay exact and every event
+  /// idempotent on the client.
+  seq       Int
+  type      SessionEventType
+  actorId   String?
+  payload   Json
+  createdAt DateTime         @default(now())
+
+  session PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  actor   User?           @relation("EventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, seq])
+  @@index([sessionId, seq])
+  @@index([createdAt])
+  @@map("session_events")
+}
+
+// ===========================================================================
+// Integrations, audit, notifications, settings
+// ===========================================================================
+
+model Integration {
+  id       String              @id @default(cuid())
+  provider IntegrationProvider
+  scope    IntegrationScope
+  teamId   String?
+  ownerId  String?
+  name     String
+
+  baseUrl      String
+  accountEmail String
+  /// AES-256-GCM ciphertext. The plaintext API token never leaves the server
+  /// and is never returned by any endpoint.
+  encryptedToken    String
+  defaultProjectKey String?
+
+  isActive   Boolean   @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  team  Team? @relation("IntegrationTeam", fields: [teamId], references: [id], onDelete: Cascade)
+  owner User? @relation("IntegrationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([provider, isActive])
+  @@index([teamId])
+  @@index([ownerId])
+  @@map("integrations")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  /// Values come from the AuditAction union in src/lib/audit/actions.ts.
+  action     String
+  entityType String
+  entityId   String?
+  sessionId  String?
+  /// Never contains credentials or unrevealed vote values.
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@index([sessionId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String?
+  linkUrl   String?
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model AppSetting {
+  key         String   @id
+  value       Json
+  description String?
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("app_settings")
+}

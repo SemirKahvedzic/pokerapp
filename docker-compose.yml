@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: planning-poker-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: poker
+      POSTGRES_PASSWORD: poker
+      POSTGRES_DB: planning_poker
+    ports:
+      - '5432:5432'
+    volumes:
+      - poker-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U poker -d planning_poker']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Separate database used by the integration test suite so tests never
+  # truncate the development data.
+  db-test:
+    image: postgres:17-alpine
+    container_name: planning-poker-db-test
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: poker
+      POSTGRES_PASSWORD: poker
+      POSTGRES_DB: planning_poker_test
+    ports:
+      - '5433:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U poker -d planning_poker_test']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  poker-db-data:

@@ -1,0 +1,342 @@
+import {
+  IntegrationProvider,
+  IntegrationScope,
+  StoryStatus,
+} from '@/generated/prisma/enums';
+
+import { JiraClient } from '@/integrations/jira/client';
+import { issueToStoryInput } from '@/integrations/jira/mapper';
+import {
+  IntegrationError,
+  type IssueSearchOptions,
+  type IssueTrackerProvider,
+  type TrackerIssue,
+  type TrackerProject,
+} from '@/integrations/types';
+
+import { ConflictError, ForbiddenError, NotFoundError } from '../api/errors';
+import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../audit/actions';
+import { recordAudit, recordAuditSafely } from '../audit/log';
+import { canManageIntegration, isAdmin, type Actor } from '../auth/permissions';
+import { decryptSecret, encryptSecret, maskSecret } from '../crypto/secret-box';
+import { prisma } from '../db';
+import { createStories } from './story.service';
+
+/**
+ * Issue-tracker integrations.
+ *
+ * The service owns credential storage and authorization; the provider owns
+ * the protocol. Swapping Jira for another tracker means adding a case to
+ * `providerFor` - nothing above this layer changes.
+ */
+
+export interface IntegrationSummary {
+  id: string;
+  provider: IntegrationProvider;
+  name: string;
+  baseUrl: string;
+  accountEmail: string;
+  defaultProjectKey: string | null;
+  isActive: boolean;
+  /** Masked, never the token itself. */
+  tokenHint: string;
+  teamId: string | null;
+  lastUsedAt: string | null;
+}
+
+function toSummary(record: {
+  id: string;
+  provider: IntegrationProvider;
+  name: string;
+  baseUrl: string;
+  accountEmail: string;
+  defaultProjectKey: string | null;
+  isActive: boolean;
+  teamId: string | null;
+  lastUsedAt: Date | null;
+}): IntegrationSummary {
+  return {
+    id: record.id,
+    provider: record.provider,
+    name: record.name,
+    baseUrl: record.baseUrl,
+    accountEmail: record.accountEmail,
+    defaultProjectKey: record.defaultProjectKey,
+    isActive: record.isActive,
+    // A fixed mask, not derived from the real token: even its length is a hint.
+    tokenHint: maskSecret('••••••••'),
+    teamId: record.teamId,
+    lastUsedAt: record.lastUsedAt?.toISOString() ?? null,
+  };
+}
+
+/** Build a live client for a stored integration. */
+function providerFor(record: {
+  provider: IntegrationProvider;
+  baseUrl: string;
+  accountEmail: string;
+  encryptedToken: string;
+}): IssueTrackerProvider {
+  const credentials = {
+    baseUrl: record.baseUrl,
+    accountEmail: record.accountEmail,
+    apiToken: decryptSecret(record.encryptedToken),
+  };
+
+  switch (record.provider) {
+    case IntegrationProvider.JIRA:
+      return new JiraClient(credentials);
+  }
+}
+
+async function teamAuthContext(actor: Actor, teamId: string | null) {
+  if (!teamId) {
+    // An organisation-wide integration is administrator territory.
+    return { createdById: null, membershipRole: null };
+  }
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    select: {
+      createdById: true,
+      members: { where: { userId: actor.id }, select: { role: true } },
+    },
+  });
+  if (!team) throw new NotFoundError('That team could not be found.');
+  return {
+    createdById: team.createdById,
+    membershipRole: team.members[0]?.role ?? null,
+  };
+}
+
+export interface ConnectIntegrationInput {
+  provider: IntegrationProvider;
+  name: string;
+  baseUrl: string;
+  accountEmail: string;
+  apiToken: string;
+  teamId: string | null;
+  defaultProjectKey?: string | null;
+}
+
+export async function connectIntegration(
+  actor: Actor,
+  input: ConnectIntegrationInput,
+): Promise<IntegrationSummary> {
+  const context = await teamAuthContext(actor, input.teamId);
+  if (!canManageIntegration(actor, context)) {
+    throw new ForbiddenError(
+      'Only a team lead or an administrator can connect a tracker.',
+    );
+  }
+
+  // Verify before storing: a credential that does not work is worse than none,
+  // because it fails later in front of the whole team.
+  const client = providerFor({
+    provider: input.provider,
+    baseUrl: input.baseUrl,
+    accountEmail: input.accountEmail,
+    encryptedToken: encryptSecret(input.apiToken),
+  });
+  await client.verify();
+
+  const record = await prisma.$transaction(async (tx) => {
+    const created = await tx.integration.create({
+      data: {
+        provider: input.provider,
+        scope: input.teamId ? IntegrationScope.TEAM : IntegrationScope.ORGANIZATION,
+        teamId: input.teamId,
+        ownerId: actor.id,
+        name: input.name,
+        baseUrl: input.baseUrl.replace(/\/+$/, ''),
+        accountEmail: input.accountEmail,
+        encryptedToken: encryptSecret(input.apiToken),
+        defaultProjectKey: input.defaultProjectKey ?? null,
+      },
+    });
+
+    await recordAudit(tx, {
+      actorId: actor.id,
+      action: AUDIT_ACTIONS.INTEGRATION_CONNECTED,
+      entityType: AUDIT_ENTITY_TYPES.INTEGRATION,
+      entityId: created.id,
+      // Never the token.
+      metadata: { provider: input.provider, baseUrl: created.baseUrl },
+    });
+
+    return created;
+  });
+
+  return toSummary(record);
+}
+
+export async function listIntegrations(actor: Actor): Promise<IntegrationSummary[]> {
+  const records = await prisma.integration.findMany({
+    where: isAdmin(actor)
+      ? {}
+      : {
+          OR: [
+            { ownerId: actor.id },
+            { team: { members: { some: { userId: actor.id } } } },
+          ],
+        },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return records.map(toSummary);
+}
+
+export async function disconnectIntegration(actor: Actor, id: string): Promise<void> {
+  const record = await prisma.integration.findUnique({ where: { id } });
+  if (!record) throw new NotFoundError('That integration could not be found.');
+
+  const context = await teamAuthContext(actor, record.teamId);
+  if (!canManageIntegration(actor, context)) {
+    throw new ForbiddenError(
+      'Only a team lead or an administrator can disconnect a tracker.',
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await recordAudit(tx, {
+      actorId: actor.id,
+      action: AUDIT_ACTIONS.INTEGRATION_DISCONNECTED,
+      entityType: AUDIT_ENTITY_TYPES.INTEGRATION,
+      entityId: id,
+      metadata: { provider: record.provider },
+    });
+    await tx.integration.delete({ where: { id } });
+  });
+}
+
+/**
+ * Load an integration the actor may use, and stamp it as used.
+ *
+ * Named `resolve…` rather than `use…`: a `use` prefix on a server function
+ * reads as a React hook to both people and lint rules.
+ */
+async function resolveIntegration(actor: Actor, id: string) {
+  const record = await prisma.integration.findUnique({ where: { id } });
+  if (!record) throw new NotFoundError('That integration could not be found.');
+  if (!record.isActive) throw new ConflictError('That integration is disabled.');
+
+  const context = await teamAuthContext(actor, record.teamId);
+  const isMember = context.membershipRole !== null || record.ownerId === actor.id;
+  if (!isAdmin(actor) && !isMember) {
+    throw new ForbiddenError('You do not have access to that integration.');
+  }
+
+  await prisma.integration.update({
+    where: { id },
+    data: { lastUsedAt: new Date() },
+  });
+
+  return { record, client: providerFor(record) };
+}
+
+export async function listTrackerProjects(
+  actor: Actor,
+  integrationId: string,
+): Promise<TrackerProject[]> {
+  const { client } = await resolveIntegration(actor, integrationId);
+  return client.listProjects();
+}
+
+export async function searchTrackerIssues(
+  actor: Actor,
+  integrationId: string,
+  options: IssueSearchOptions,
+): Promise<TrackerIssue[]> {
+  const { client } = await resolveIntegration(actor, integrationId);
+  return client.searchIssues(options);
+}
+
+/**
+ * Import selected issues as stories.
+ *
+ * Duplicates are skipped rather than rejected, so re-running an import after
+ * the backlog has grown tops the session up instead of failing.
+ */
+export async function importIssues(
+  actor: Actor,
+  input: { sessionId: string; integrationId: string; issueKeys: readonly string[] },
+): Promise<{ imported: number; skipped: number }> {
+  const { record, client } = await resolveIntegration(actor, input.integrationId);
+
+  const issues = await client.searchIssues({
+    query: undefined,
+    projectKey: undefined,
+    limit: 100,
+  });
+
+  const wanted = new Set(input.issueKeys);
+  const selected = issues.filter((issue) => wanted.has(issue.key));
+
+  if (selected.length === 0) {
+    throw new NotFoundError('None of those issues could be found in the tracker.');
+  }
+
+  // createStories authorizes against the session and skips existing keys.
+  const result = await createStories(
+    actor,
+    input.sessionId,
+    selected.map(issueToStoryInput),
+    { source: record.provider },
+  );
+
+  return {
+    imported: result.created,
+    skipped: selected.length - result.created,
+  };
+}
+
+/**
+ * Write an agreed estimate back to the tracker.
+ *
+ * Best-effort by design: the estimate is already recorded here, and a tracker
+ * being unreachable must not undo the team's decision. Failures surface to
+ * the caller so the UI can offer a retry.
+ */
+export async function pushEstimateToTracker(
+  actor: Actor,
+  input: { storyId: string; integrationId: string },
+): Promise<void> {
+  const story = await prisma.story.findUnique({
+    where: { id: input.storyId },
+    select: {
+      externalKey: true,
+      finalNumericEstimate: true,
+      status: true,
+      sessionId: true,
+    },
+  });
+
+  if (!story) throw new NotFoundError('That story could not be found.');
+  if (!story.externalKey) {
+    throw new ConflictError('This story is not linked to a tracker issue.');
+  }
+  if (story.status !== StoryStatus.ESTIMATED || story.finalNumericEstimate === null) {
+    throw new ConflictError('Finish estimating this story before pushing the result.');
+  }
+
+  const { client } = await resolveIntegration(actor, input.integrationId);
+
+  if (!client.pushEstimate) {
+    throw new IntegrationError('This tracker cannot accept estimates.', 409);
+  }
+
+  await client.pushEstimate(story.externalKey, story.finalNumericEstimate);
+
+  await prisma.story.update({
+    where: { id: input.storyId },
+    data: { estimatePushedAt: new Date() },
+  });
+
+  await recordAuditSafely({
+    actorId: actor.id,
+    action: AUDIT_ACTIONS.ESTIMATE_PUSHED,
+    entityType: AUDIT_ENTITY_TYPES.STORY,
+    entityId: input.storyId,
+    sessionId: story.sessionId,
+    metadata: { issueKey: story.externalKey, estimate: story.finalNumericEstimate },
+  });
+}

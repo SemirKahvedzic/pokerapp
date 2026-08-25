@@ -1,0 +1,49 @@
+import type { Metadata } from 'next';
+import { Spade } from 'lucide-react';
+import Link from 'next/link';
+import { Suspense } from 'react';
+
+import { JoinByCodeForm } from '@/components/sessions/join-by-code-form';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getActor } from '@/lib/api/actor';
+import { publicEnv } from '@/lib/env';
+
+export const metadata: Metadata = { title: 'Join a session' };
+
+export default async function JoinPage() {
+  const actor = await getActor();
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-surface-sunken">
+      <header className="p-6">
+        <Link
+          href={actor && !actor.isGuest ? '/dashboard' : '/login'}
+          className="inline-flex items-center gap-2 rounded font-semibold tracking-tight"
+        >
+          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Spade className="size-4" />
+          </span>
+          Roarington Poker
+        </Link>
+      </header>
+
+      <main className="flex flex-1 items-center justify-center px-4 pb-16">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="space-y-1.5 text-center">
+            <h1 className="text-2xl font-semibold tracking-tight">Join a session</h1>
+            <p className="text-sm text-muted-foreground">
+              Enter the code your Scrum Master shared.
+            </p>
+          </div>
+
+          <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+            <JoinByCodeForm
+              isSignedIn={Boolean(actor) && !actor?.isGuest}
+              demoCode={publicEnv.demoMode ? 'DEM-234' : null}
+            />
+          </Suspense>
+        </div>
+      </main>
+    </div>
+  );
+}
