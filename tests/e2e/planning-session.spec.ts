@@ -210,6 +210,13 @@ test.describe('a planning session, end to end', () => {
   test('9. finishing the session produces a summary', async () => {
     await confirmDestructive(moderator, 'Finish session');
 
+    // Wait for the room to acknowledge completion before navigating. Going
+    // straight to the summary races the request that finishes the session -
+    // fast enough to pass locally, not on CI.
+    await expect(moderator.getByRole('link', { name: 'View the summary' })).toBeVisible({
+      timeout: 20_000,
+    });
+
     await moderator.goto(`/session/${sessionCode}/summary`);
 
     await expect(
