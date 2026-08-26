@@ -40,7 +40,12 @@ export function AlertDialogContent({
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-md -translate-x-1/2 -translate-y-1/2',
+          'fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md',
+          '-translate-x-1/2 -translate-y-1/2',
+          // Same reason as DialogContent: an `auto` grid column would size to
+          // the longest word in the message - a session name, a story title -
+          // and push the confirm buttons out of view.
+          'grid-cols-[minmax(0,1fr)]',
           'gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground',
           'shadow-overlay data-[state=open]:animate-scale-in',
           className,

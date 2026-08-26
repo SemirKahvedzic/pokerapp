@@ -25,6 +25,11 @@ export function SelectTrigger({
         'focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40',
         'disabled:cursor-not-allowed disabled:opacity-50',
         'aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/25',
+        // The trigger is a fixed height, so a long value - a Jira project's
+        // full name - must ellipsize on one line rather than wrap out of the
+        // box. The only child span is the value; the chevron renders as a bare
+        // svg through `asChild`.
+        '[&>span]:min-w-0 [&>span]:truncate',
         "[&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
         className,
       )}

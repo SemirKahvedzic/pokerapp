@@ -42,7 +42,15 @@ export function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2',
+          'fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg',
+          '-translate-x-1/2 -translate-y-1/2',
+          // The implicit grid column is `auto`, which sizes to the widest
+          // thing inside it and ignores max-w entirely. One long line - a URL
+          // pasted into an imported Jira description - would therefore stretch
+          // every row, including the footer, past the visible edge and leave
+          // the buttons reachable only by scrolling right. minmax(0,1fr) lets
+          // the column shrink to the dialog instead.
+          'grid-cols-[minmax(0,1fr)]',
           'gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground',
           'shadow-overlay data-[state=open]:animate-scale-in',
           'max-h-[calc(100dvh-2rem)] overflow-y-auto',

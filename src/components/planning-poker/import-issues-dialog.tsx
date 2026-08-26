@@ -159,7 +159,13 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
           />
         ) : (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            {/*
+              The single-column case needs the explicit minmax too: a bare
+              `grid` gets an `auto` column that sizes to the longest project
+              name and would push this row wider than the dialog. The `sm`
+              two-column track is already minmax(0,1fr).
+            */}
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
               {(integrations.data?.length ?? 0) > 1 ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="import-integration">Tracker</Label>
@@ -254,19 +260,33 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                           className="mt-1 size-4 shrink-0 rounded border-input accent-[var(--color-primary)]"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs text-muted-foreground">
+                          {/*
+                            One line, not a wrapping one: the key and the status
+                            are short and fixed, so letting the title take the
+                            slack and ellipsize keeps every row the same height
+                            instead of stacking into three.
+                          */}
+                          <span className="flex items-center gap-2">
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">
                               {issue.key}
                             </span>
-                            <span className="truncate text-sm font-medium">
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">
                               {issue.title}
                             </span>
-                            <Badge variant="muted" className="text-[10px]">
+                            <Badge variant="muted" className="shrink-0 text-[10px]">
                               {issue.status}
                             </Badge>
                           </span>
                           {issue.description ? (
-                            <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">
+                            // No `block` here: line-clamp needs its own
+                            // display (-webkit-box) and a display utility
+                            // alongside it silently wins, leaving the clamp
+                            // set but inert and the row as tall as the whole
+                            // description. Tracker descriptions also arrive as
+                            // prose with the odd bare URL in them, and without
+                            // break-words one of those is a single unbreakable
+                            // word that fills the clamp with half a link.
+                            <span className="mt-0.5 line-clamp-2 text-xs break-words text-muted-foreground">
                               {issue.description}
                             </span>
                           ) : null}
