@@ -62,7 +62,7 @@ export default async function DashboardPage() {
 
   const [stats, sessions, teams] = await Promise.all([
     getDashboardStats(actor),
-    listSessionsForActor(actor, { page: 1, pageSize: 5 }),
+    listSessionsForActor(actor, { scope: 'mine', page: 1, pageSize: 5 }),
     listTeamsForActor(actor),
   ]);
 

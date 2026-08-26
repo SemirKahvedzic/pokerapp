@@ -1,8 +1,27 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import * as React from 'react';
 
+import { SessionStatusBadge } from '@/components/sessions/session-status-badge';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { UserAvatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +41,7 @@ import { toast } from '@/components/ui/toaster';
 import { GlobalRole } from '@/generated/prisma/enums';
 import { ApiError, api } from '@/lib/api/client';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import type { SessionListItem } from '@/lib/services/session.service';
 import type { PublicUserDto } from '@/lib/services/user.service';
 
 export interface AuditEntryView {
@@ -35,12 +55,22 @@ export interface AuditEntryView {
 
 const USERS_KEY = ['admin', 'users'] as const;
 
+/** How many sessions the housekeeping table loads at a time. */
+const SESSIONS_PAGE_SIZE = 50;
+
+export interface AdminSessionsPage {
+  items: SessionListItem[];
+  total: number;
+}
+
 export function AdminPanel({
   initialUsers,
+  initialSessions,
   currentUserId,
   auditLog,
 }: {
   initialUsers: PublicUserDto[];
+  initialSessions: AdminSessionsPage;
   currentUserId: string;
   auditLog: AuditEntryView[];
 }) {
@@ -48,11 +78,16 @@ export function AdminPanel({
     <Tabs defaultValue="users">
       <TabsList>
         <TabsTrigger value="users">Users</TabsTrigger>
+        <TabsTrigger value="sessions">Sessions</TabsTrigger>
         <TabsTrigger value="audit">Audit log</TabsTrigger>
       </TabsList>
 
       <TabsContent value="users">
         <UsersTab initialUsers={initialUsers} currentUserId={currentUserId} />
+      </TabsContent>
+
+      <TabsContent value="sessions">
+        <SessionsTab initialSessions={initialSessions} />
       </TabsContent>
 
       <TabsContent value="audit">
@@ -214,6 +249,182 @@ function UsersTab({
       </CardContent>
     </Card>
   );
+}
+
+/**
+ * Session housekeeping.
+ *
+ * The one place an admin sees sessions they were never part of, so they can
+ * clear out abandoned drafts and test rooms. Deleting is permanent - stories,
+ * rounds, votes and participants cascade with the session - so it asks first
+ * and names what is about to go.
+ *
+ * Search runs on the server rather than over the loaded page: the table shows
+ * one page at a time, and filtering only what happens to be loaded would
+ * quietly hide the session the admin came here to find.
+ */
+function SessionsTab({ initialSessions }: { initialSessions: AdminSessionsPage }) {
+  const queryClient = useQueryClient();
+  const [search, setSearch] = React.useState('');
+  const term = useDebounced(search.trim(), 250);
+
+  const query = useQuery({
+    queryKey: ['admin', 'sessions', term] as const,
+    queryFn: () => {
+      const params = new URLSearchParams({
+        scope: 'all',
+        pageSize: String(SESSIONS_PAGE_SIZE),
+      });
+      if (term) params.set('search', term);
+      return api.get<AdminSessionsPage>(`/api/sessions?${params.toString()}`);
+    },
+    initialData: term === '' ? initialSessions : undefined,
+    placeholderData: keepPreviousData,
+  });
+
+  const remove = useMutation({
+    mutationFn: (session: SessionListItem) => api.delete(`/api/sessions/${session.id}`),
+    onSuccess: (_result, session) => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'sessions'] });
+      toast.success(`Deleted "${session.name}"`);
+    },
+    onError: (error: unknown) => {
+      toast.error(error instanceof ApiError ? error.message : 'Something went wrong.');
+    },
+  });
+
+  const sessions = query.data?.items ?? [];
+  const total = query.data?.total ?? 0;
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search by name or code"
+            className="max-w-sm"
+          />
+          <p className="text-sm text-muted-foreground">
+            {total > sessions.length
+              ? `Showing ${sessions.length} of ${total} sessions`
+              : `${total} session${total === 1 ? '' : 's'}`}
+          </p>
+        </div>
+
+        {sessions.length === 0 ? (
+          <EmptyState
+            title={term ? 'No sessions match that search' : 'No sessions yet'}
+            description={
+              term
+                ? 'Try a different name or join code.'
+                : 'Sessions created anywhere in the app will be listed here.'
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Session</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Owner</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead className="text-right">Stories</TableHead>
+                <TableHead className="text-right">People</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sessions.map((session) => (
+                <TableRow key={session.id}>
+                  <TableCell>
+                    <Link
+                      href={
+                        session.status === 'COMPLETED'
+                          ? `/session/${session.code}/summary`
+                          : `/session/${session.code}`
+                      }
+                      className="block min-w-0 hover:underline"
+                    >
+                      <span className="block truncate font-medium">{session.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {session.code}
+                        {session.team ? ` · ${session.team.name}` : ''}
+                      </span>
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <SessionStatusBadge status={session.status} />
+                  </TableCell>
+                  <TableCell className="text-sm">{session.createdBy.name}</TableCell>
+                  <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                    {formatRelative(session.createdAt)}
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular">
+                    {session.estimatedCount}/{session.storyCount}
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular">
+                    {session.participantCount}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={remove.isPending}
+                          aria-label={`Delete ${session.name}`}
+                        >
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete this session?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            &ldquo;{session.name}&rdquo; ({session.code}) and its{' '}
+                            {session.storyCount} stor
+                            {session.storyCount === 1 ? 'y' : 'ies'}, votes and
+                            participants will be permanently removed. This cannot be
+                            undone.
+                            {session.status === 'ACTIVE' || session.status === 'PAUSED'
+                              ? ' This session is running right now - anyone in the room will be dropped out of it.'
+                              : ''}
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            variant="destructive"
+                            onClick={() => remove.mutate(session)}
+                          >
+                            Delete session
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Keystrokes are cheap; a request per keystroke is not. */
+function useDebounced<T>(value: T, delayMs: number): T {
+  const [settled, setSettled] = React.useState(value);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+
+  return settled;
 }
 
 function AuditTab({ entries }: { entries: AuditEntryView[] }) {

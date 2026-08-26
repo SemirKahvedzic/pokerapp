@@ -7,7 +7,9 @@ import { StatCard } from '@/components/dashboard/stat-card';
 import { GlobalRole } from '@/generated/prisma/enums';
 import { getActor } from '@/lib/api/actor';
 import { prisma } from '@/lib/db';
+import { listSessionsForActor } from '@/lib/services/session.service';
 import { listUsers } from '@/lib/services/user.service';
+import { listSessionsQuerySchema } from '@/lib/validation/session';
 
 export const metadata: Metadata = { title: 'Admin' };
 
@@ -17,8 +19,12 @@ export default async function AdminPage() {
   // Not a redirect: an admin-only page should not confirm that it exists.
   if (actor.globalRole !== GlobalRole.ADMIN) notFound();
 
-  const [users, counts, auditLog] = await Promise.all([
+  const [users, sessions, counts, auditLog] = await Promise.all([
     listUsers(actor, { includeGuests: false }),
+    listSessionsForActor(
+      actor,
+      listSessionsQuerySchema.parse({ scope: 'all', pageSize: 50 }),
+    ),
     Promise.all([
       prisma.user.count({ where: { isGuest: false } }),
       prisma.team.count(),
@@ -65,6 +71,7 @@ export default async function AdminPage() {
 
       <AdminPanel
         initialUsers={users}
+        initialSessions={{ items: sessions.items, total: sessions.total }}
         currentUserId={actor.id}
         auditLog={auditLog.map((entry) => ({
           id: entry.id,

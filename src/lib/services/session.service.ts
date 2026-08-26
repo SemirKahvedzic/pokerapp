@@ -25,6 +25,7 @@ import {
   canStartSession,
   canUpdateSession,
   canViewSession,
+  isAdmin,
   type Actor,
 } from '../auth/permissions';
 import { generateSessionCode } from '../auth/session-code';
@@ -661,6 +662,7 @@ export interface SessionListItem {
   name: string;
   status: SessionStatus;
   team: { id: string; name: string } | null;
+  createdBy: { id: string; name: string };
   createdAt: string;
   startedAt: string | null;
   completedAt: string | null;
@@ -674,10 +676,22 @@ export async function listSessionsForActor(
   actor: Actor,
   query: ListSessionsQuery,
 ): Promise<{ items: SessionListItem[]; total: number; page: number; pageSize: number }> {
-  // Visibility: sessions you created, or sessions you took part in.
-  const visibility = {
-    OR: [{ createdById: actor.id }, { participants: { some: { userId: actor.id } } }],
-  };
+  // Visibility: sessions you created, or sessions you took part in. An admin
+  // may ask for the whole table instead - that is the only way the admin
+  // housekeeping screen can see a session nobody invited them to.
+  if (query.scope === 'all' && !isAdmin(actor)) {
+    throw new ForbiddenError('Only administrators can list every session.');
+  }
+
+  const visibility =
+    query.scope === 'all'
+      ? {}
+      : {
+          OR: [
+            { createdById: actor.id },
+            { participants: { some: { userId: actor.id } } },
+          ],
+        };
 
   const where = {
     AND: [
@@ -713,6 +727,7 @@ export async function listSessionsForActor(
         startedAt: true,
         completedAt: true,
         team: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true } },
         result: { select: { durationMs: true, estimatedStories: true } },
         _count: { select: { stories: true, participants: true } },
         stories: {
@@ -733,6 +748,7 @@ export async function listSessionsForActor(
       name: record.name,
       status: record.status,
       team: record.team,
+      createdBy: record.createdBy,
       createdAt: record.createdAt.toISOString(),
       startedAt: record.startedAt?.toISOString() ?? null,
       completedAt: record.completedAt?.toISOString() ?? null,

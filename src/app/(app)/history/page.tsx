@@ -28,6 +28,9 @@ export default async function HistoryPage({
   const [sessions, teams] = await Promise.all([
     listSessionsForActor(actor, {
       ...query,
+      // This page is always the caller's own history; listing every session
+      // in the product is the admin screen's job.
+      scope: 'mine',
       // History defaults to finished work; the filter can widen it.
       status: query.status ?? SessionStatus.COMPLETED,
       pageSize: 50,

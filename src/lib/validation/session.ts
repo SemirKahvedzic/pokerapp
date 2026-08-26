@@ -110,6 +110,13 @@ export const listSessionsQuerySchema = z.object({
   status: z.enum(SessionStatus).optional(),
   teamId: z.cuid().optional(),
   search: z.string().trim().max(120).optional(),
+  /**
+   * `mine` lists what the caller created or took part in. `all` lifts that
+   * filter for the admin housekeeping screen; it is refused for everyone else
+   * rather than quietly downgraded, so a hand-edited query string never
+   * returns a shorter list than it asked for without saying so.
+   */
+  scope: z.enum(['mine', 'all']).default('mine'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });

@@ -11,6 +11,7 @@ import {
   createSession,
   deleteSession,
   joinSession,
+  listSessionsForActor,
   startSession,
   updateSession,
 } from '@/lib/services/session.service';
@@ -208,6 +209,57 @@ describe('deleting a session', () => {
     expect(
       await prisma.planningSession.findUnique({ where: { id: sessionId } }),
     ).toBeNull();
+  });
+
+  it('allows an admin who never joined, and takes its contents with it', async () => {
+    const { admin, sessionId } = await scenario();
+
+    await expect(deleteSession(admin, sessionId)).resolves.toBeUndefined();
+
+    expect(
+      await prisma.planningSession.findUnique({ where: { id: sessionId } }),
+    ).toBeNull();
+    // Stories, rounds, votes and participants cascade with the session.
+    expect(await prisma.story.count({ where: { sessionId } })).toBe(0);
+    expect(await prisma.sessionParticipant.count({ where: { sessionId } })).toBe(0);
+  });
+
+  it('records who deleted it', async () => {
+    const { admin, sessionId } = await scenario();
+    await deleteSession(admin, sessionId);
+
+    const entry = await prisma.auditLog.findFirst({
+      where: { entityId: sessionId, action: 'session.deleted' },
+    });
+    expect(entry?.actorId).toBe(admin.id);
+  });
+});
+
+describe('listing every session', () => {
+  it('lets an admin see a session they never joined', async () => {
+    const { admin, sessionId } = await scenario();
+
+    const all = await listSessionsForActor(admin, {
+      scope: 'all',
+      page: 1,
+      pageSize: 50,
+    });
+    expect(all.items.map((item) => item.id)).toContain(sessionId);
+
+    // The default scope is still "what I took part in".
+    const mine = await listSessionsForActor(admin, {
+      scope: 'mine',
+      page: 1,
+      pageSize: 50,
+    });
+    expect(mine.items.map((item) => item.id)).not.toContain(sessionId);
+  });
+
+  it('refuses a member who asks for everything', async () => {
+    const { developer } = await scenario();
+    await expect(
+      listSessionsForActor(developer, { scope: 'all', page: 1, pageSize: 50 }),
+    ).rejects.toThrow(/administrators/i);
   });
 });
 

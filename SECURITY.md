@@ -102,10 +102,14 @@ by the client only to decide what to _render_.
 | Observer  | Watch. Never vote                                                                         |
 | Guest     | Vote in the one session they joined. Owns nothing                                         |
 
-**Admin scope is deliberately narrow.** An application admin can see, export
-and delete any session because they administer the product - but they cannot
-seize the moderator controls of a meeting they are not part of. That would let
-them reveal votes in a session they were never invited to.
+**Admin scope is deliberately narrow.** An application admin can list, see,
+export and delete any session because they administer the product - but they
+cannot seize the moderator controls of a meeting they are not part of. That
+would let them reveal votes in a session they were never invited to.
+
+Listing every session is an explicit opt-in (`scope=all`), refused with `403`
+for anyone else rather than quietly narrowed, and every deletion is written to
+the audit log with the session's name and code before the row disappears.
 
 Two invariants protect against lockout: a team cannot lose its last lead, and
 the instance cannot lose its last administrator.

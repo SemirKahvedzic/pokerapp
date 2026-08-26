@@ -26,7 +26,9 @@ export default async function SessionsPage({
   const parsed = listSessionsQuerySchema.safeParse(raw);
   const query = parsed.success ? parsed.data : listSessionsQuerySchema.parse({});
 
-  const sessions = await listSessionsForActor(actor, query);
+  // Always the caller's own sessions; listing every session in the product is
+  // the admin screen's job, not something a hand-edited URL opts into.
+  const sessions = await listSessionsForActor(actor, { ...query, scope: 'mine' });
 
   return (
     <div className="space-y-6">
