@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Settings, Shield, User } from 'lucide-react';
+import { LogOut, Settings, Shield } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import Link from 'next/link';
 import * as React from 'react';
@@ -43,12 +43,6 @@ export function UserMenu({ name, email, image, isAdmin }: UserMenuProps) {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
 
-        <DropdownMenuItem asChild>
-          <Link href="/settings">
-            <User />
-            Profile
-          </Link>
-        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href="/settings">
             <Settings />
