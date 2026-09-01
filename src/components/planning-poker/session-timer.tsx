@@ -61,10 +61,10 @@ export function SessionTimer({
     timer.perStorySeconds !== null && elapsed > timer.perStorySeconds * 1000;
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex shrink-0 items-center gap-1">
       <span
         className={cn(
-          'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium tabular',
+          'inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm font-medium tabular sm:px-2',
           overrun ? 'bg-destructive/10 text-destructive' : 'text-muted-foreground',
         )}
         role="timer"
@@ -85,12 +85,16 @@ export function SessionTimer({
           >
             {timer.running ? <Pause /> : <Play />}
           </Button>
+          {/* Start/pause is the control a moderator reaches for mid-session;
+              reset is not, and on a phone the room header has no room for
+              both. It stays available on the wider layouts. */}
           <Button
             variant="ghost"
             size="icon-sm"
             disabled={pending || (elapsed === 0 && !timer.running)}
             onClick={() => onAction('reset')}
             aria-label="Reset the timer"
+            className="hidden sm:inline-flex"
           >
             <RotateCcw />
           </Button>

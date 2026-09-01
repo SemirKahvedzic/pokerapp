@@ -1,12 +1,20 @@
 'use client';
 
-import { Copy, LogOut, PanelRight, Play, Users } from 'lucide-react';
+import { Copy, LogOut, MoreVertical, PanelRight, Play, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -166,7 +174,14 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4">
+        {/*
+          Seven controls do not fit across a phone. Everything that is not
+          needed mid-vote - the join code, the invite link, leaving - folds
+          into one menu below `sm`; the timer, the connection light and the
+          panel button stay out, because those are the three a participant
+          looks at without being asked to.
+        */}
+        <div className="gutter-x mx-auto flex h-14 w-full max-w-7xl items-center gap-1.5 sm:gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-sm font-semibold">{session.name}</h1>
             <p className="truncate text-xs text-muted-foreground">
@@ -195,6 +210,7 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
             size="icon"
             onClick={copyInvite}
             aria-label="Copy invite link"
+            className="hidden sm:inline-flex"
           >
             <Copy />
           </Button>
@@ -204,20 +220,22 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="xl:hidden"
+                className="lg:hidden"
                 aria-label="Show participants and stories"
               >
                 <PanelRight />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-80 p-5">
+            <SheetContent side="right" className="w-[88%] p-5 sm:w-80">
               <SheetHeader className="p-0 pb-4">
                 <SheetTitle className="flex items-center gap-2">
                   <Users className="size-4" />
                   Session
                 </SheetTitle>
               </SheetHeader>
-              <div className="min-h-0 flex-1 overflow-y-auto">{sidebar}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {sidebar}
+              </div>
             </SheetContent>
           </Sheet>
 
@@ -226,13 +244,42 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
             size="icon"
             onClick={() => void leave()}
             aria-label="Leave session"
+            className="hidden sm:inline-flex"
           >
             <LogOut />
           </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="sm:hidden"
+                aria-label="Session menu"
+              >
+                <MoreVertical />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>
+                <span className="block truncate text-foreground">{session.name}</span>
+                <span className="mt-0.5 block font-mono text-xs">{session.code}</span>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => void copyInvite()}>
+                <Copy />
+                Copy invite link
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => void leave()}>
+                <LogOut />
+                Leave session
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-7xl flex-1 gap-6 px-4 py-6">
+      <div className="gutter-x mx-auto flex w-full max-w-7xl flex-1 gap-6 py-6">
         <main className="min-w-0 flex-1 space-y-5">
           {session.status === 'DRAFT' ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4">
@@ -298,7 +345,17 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
           {snapshot.roundHistory.length > 0 ? <RoundHistory snapshot={snapshot} /> : null}
 
           {currentStory ? (
-            <div className="sticky bottom-0 -mx-4 border-t border-border bg-background/95 px-4 py-4 backdrop-blur">
+            /*
+              Full-bleed: the negative margins cancel the page gutter and the
+              padding puts it back on the bar itself, so the backdrop reaches
+              the screen edge while the deck still clears a landscape notch.
+              `gutter-b` adds the home-indicator clearance underneath.
+
+              A phone held sideways is only ~390px tall, and the deck plus the
+              moderator controls can fill all of it; capping the bar and
+              letting it scroll keeps the story visible above it.
+            */
+            <div className="gutter-b sticky bottom-0 z-20 -mr-[var(--gutter-r)] -ml-[var(--gutter-l)] max-h-[65dvh] overflow-y-auto overscroll-contain border-t border-border bg-background/95 pt-4 pr-[var(--gutter-r)] pl-[var(--gutter-l)] backdrop-blur [--gutter-b:1rem]">
               <VotePanel
                 snapshot={snapshot}
                 pending={actions.pending}
@@ -325,7 +382,11 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
           ) : null}
         </main>
 
-        <aside className="hidden w-80 shrink-0 xl:block">
+        {/* `lg`, not `xl`: an iPad in landscape is 1180px wide, which is
+            comfortably enough for the room and the panel side by side. At
+            `xl` that tablet would have been sent to the sheet along with the
+            phones, for no reason other than the breakpoint. */}
+        <aside className="hidden w-80 shrink-0 lg:block">
           <div className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-hidden rounded-xl border border-border bg-surface p-4">
             {sidebar}
           </div>
@@ -403,7 +464,7 @@ function RoomSkeleton() {
   return (
     <div className="min-h-dvh">
       <div className="h-14 border-b border-border" />
-      <div className="mx-auto flex w-full max-w-7xl gap-6 px-4 py-6">
+      <div className="gutter-x mx-auto flex w-full max-w-7xl gap-6 py-6">
         <div className="min-w-0 flex-1 space-y-5">
           <Skeleton className="h-40 w-full rounded-xl" />
           <Skeleton className="h-56 w-full rounded-2xl" />
@@ -413,7 +474,7 @@ function RoomSkeleton() {
             ))}
           </div>
         </div>
-        <div className="hidden w-80 shrink-0 xl:block">
+        <div className="hidden w-80 shrink-0 lg:block">
           <Skeleton className="h-96 w-full rounded-xl" />
         </div>
       </div>

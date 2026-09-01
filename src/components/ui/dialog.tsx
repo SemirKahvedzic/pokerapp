@@ -51,9 +51,11 @@ export function DialogContent({
           // the buttons reachable only by scrolling right. minmax(0,1fr) lets
           // the column shrink to the dialog instead.
           'grid-cols-[minmax(0,1fr)]',
-          'gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground',
+          'gap-4 rounded-xl border border-border bg-popover p-5 text-popover-foreground sm:p-6',
           'shadow-overlay data-[state=open]:animate-scale-in',
-          'max-h-[calc(100dvh-2rem)] overflow-y-auto',
+          // `overscroll-contain` stops a flick past the end of a long
+          // description from scrolling - or rubber-banding - the page behind.
+          'max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain',
           className,
         )}
         {...props}
@@ -62,7 +64,7 @@ export function DialogContent({
         {showCloseButton ? (
           <DialogPrimitive.Close
             className={cn(
-              'absolute top-4 right-4 rounded-md p-1 text-muted-foreground opacity-70',
+              'absolute top-3 right-3 rounded-md p-2.5 text-muted-foreground opacity-70 sm:top-4 sm:right-4 sm:p-1',
               'transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring',
               'disabled:pointer-events-none',
             )}

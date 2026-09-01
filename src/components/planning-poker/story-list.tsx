@@ -162,7 +162,7 @@ function StoryRow({
   return (
     <li
       className={cn(
-        'group flex items-center gap-2 rounded-lg border px-2 py-2 transition-colors',
+        'group flex items-center gap-2 rounded-lg border px-2 py-2.5 transition-colors sm:py-2',
         isCurrent
           ? 'border-primary/40 bg-primary-subtle/60'
           : 'border-transparent hover:bg-muted',
@@ -212,7 +212,11 @@ function StoryRow({
             <Button
               variant="ghost"
               size="icon-sm"
-              className="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+              // `touch:` is what makes this reachable at all on a phone or an
+              // iPad: Tailwind compiles `group-hover:` inside
+              // `@media (hover: hover)`, so without it the button stays at
+              // opacity 0 forever on a touch screen.
+              className="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 touch:opacity-100"
               aria-label={`Actions for ${story.title}`}
             >
               <MoreHorizontal />
@@ -254,7 +258,7 @@ function SortableStoryRow(props: Omit<RowProps, 'canManage' | 'dragHandle'>) {
         dragHandle={
           <button
             type="button"
-            className="shrink-0 cursor-grab touch-none rounded p-1 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
+            className="shrink-0 cursor-grab touch-none rounded p-2 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing sm:p-1 touch:opacity-100"
             aria-label={`Reorder ${props.story.title}`}
             {...attributes}
             {...listeners}

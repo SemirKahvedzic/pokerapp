@@ -369,9 +369,10 @@ export function CreateSessionForm({
                 ))}
                 <Input
                   type="number"
+                  inputMode="numeric"
                   min={15}
                   max={3600}
-                  className="w-28"
+                  className="w-full sm:w-28"
                   placeholder="Custom (s)"
                   onChange={(event) =>
                     form.setValue(
@@ -402,7 +403,7 @@ export function CreateSessionForm({
         </CardContent>
       </Card>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap">
         <Button
           type="submit"
           loading={mutation.isPending}

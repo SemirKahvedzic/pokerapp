@@ -14,6 +14,14 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Tailwind v4 compiles every `hover:` utility inside `@media (hover: hover)`,
+ * so a control that only appears on hover has no resting state at all on a
+ * touch screen - it is invisible and unreachable on a phone or an iPad. Pair
+ * any such utility with `touch:` to give those devices something to tap.
+ */
+@custom-variant touch (@media (hover: none));
+
 :root {
   /* Surfaces, from furthest back to closest to the reader */
   --background: oklch(0.985 0.002 265);
@@ -295,6 +303,9 @@
     font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* iOS paints a grey box over anything tappable for ~300ms. The app has
+       its own pressed states, and the two together read as a glitch. */
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* Numbers that sit in columns or tick upward must not jitter. */
@@ -343,5 +354,31 @@
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: var(--color-border) transparent;
+  }
+
+  /*
+   * Safe-area gutters
+   * -----------------
+   * The viewport is `viewport-fit=cover`, so on a notched phone held sideways
+   * the first and last ~59px of every full-bleed row sit under the camera
+   * cutout or the rounded corner. `gutter-x` is the ordinary horizontal
+   * padding raised to clear them.
+   *
+   * The width is `--gutter` (1rem by default), overridable per breakpoint with
+   * `sm:[--gutter:1.5rem]`. The resolved values are published as `--gutter-l`
+   * and `--gutter-r` so a full-bleed child - the sticky deck at the foot of
+   * the room - can cancel the padding with a matching negative margin and put
+   * it back on itself.
+   */
+  .gutter-x {
+    --gutter-l: max(var(--gutter, 1rem), env(safe-area-inset-left));
+    --gutter-r: max(var(--gutter, 1rem), env(safe-area-inset-right));
+    padding-left: var(--gutter-l);
+    padding-right: var(--gutter-r);
+  }
+
+  /* Bottom padding that clears the iOS home indicator. */
+  .gutter-b {
+    padding-bottom: max(var(--gutter-b, 0px), env(safe-area-inset-bottom));
   }
 }

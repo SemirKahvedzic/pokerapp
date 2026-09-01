@@ -8,7 +8,11 @@ export function Input({ className, type, ...props }: React.ComponentProps<'input
       type={type}
       data-slot="input"
       className={cn(
-        'flex h-9 w-full min-w-0 rounded-md border border-input bg-surface px-3 py-1 text-sm',
+        // 16px text below `sm` is not a style choice: iOS Safari zooms the
+        // whole page in when a field smaller than that takes focus, and it
+        // never zooms back out.
+        'flex h-10 w-full min-w-0 rounded-md border border-input bg-surface px-3 py-1',
+        'text-base sm:h-9 sm:text-sm',
         'shadow-subtle transition-[color,box-shadow,border-color] outline-none',
         'placeholder:text-muted-foreground',
         'file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium',

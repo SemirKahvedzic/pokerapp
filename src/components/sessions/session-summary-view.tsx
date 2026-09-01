@@ -66,7 +66,7 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+    <div className="gutter-b gutter-x mx-auto max-w-5xl space-y-6 pt-8 [--gutter-b:2rem] sm:[--gutter:1.5rem]">
       <Button variant="ghost" size="sm" asChild className="-ml-2">
         <Link href="/history">
           <ArrowLeft />
@@ -134,7 +134,7 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>Results</CardTitle>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               <Button variant="outline" size="sm" onClick={() => void copySummary()}>
                 <Copy />
                 Copy summary
@@ -162,7 +162,7 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
         </CardHeader>
 
         <CardContent>
-          <Table>
+          <Table className="min-w-[48rem]">
             <TableHeader>
               <TableRow>
                 <TableHead>Story</TableHead>

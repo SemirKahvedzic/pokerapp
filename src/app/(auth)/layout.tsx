@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-surface-sunken">
-      <header className="p-6">
+      <header className="gutter-x py-6 [--gutter:1.5rem]">
         <Link
           href="/"
           className="inline-flex items-center gap-2 rounded font-semibold tracking-tight"
@@ -21,7 +21,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </Link>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 pb-16">
+      <main className="gutter-b gutter-x flex flex-1 items-center justify-center [--gutter-b:4rem]">
         <div className="w-full max-w-sm">{children}</div>
       </main>
     </div>

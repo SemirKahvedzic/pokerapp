@@ -62,7 +62,7 @@ export function HistoryFilters({
         setParam('search', search);
       }}
     >
-      <div className="min-w-48 flex-1 space-y-1.5">
+      <div className="w-full space-y-1.5 sm:min-w-48 sm:flex-1">
         <Label htmlFor="history-search">Search</Label>
         <div className="relative">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -76,7 +76,7 @@ export function HistoryFilters({
         </div>
       </div>
 
-      <div className="w-44 space-y-1.5">
+      <div className="w-[calc(50%-0.375rem)] space-y-1.5 sm:w-44">
         <Label htmlFor="history-status">Status</Label>
         <Select
           value={searchParams.get('status') ?? SessionStatus.COMPLETED}
@@ -97,7 +97,7 @@ export function HistoryFilters({
       </div>
 
       {teams.length > 0 ? (
-        <div className="w-44 space-y-1.5">
+        <div className="w-[calc(50%-0.375rem)] space-y-1.5 sm:w-44">
           <Label htmlFor="history-team">Team</Label>
           <Select
             value={searchParams.get('teamId') ?? ALL}
@@ -118,12 +118,17 @@ export function HistoryFilters({
         </div>
       ) : null}
 
-      <Button type="submit" variant="outline">
+      <Button type="submit" variant="outline" className="flex-1 sm:flex-none">
         Apply
       </Button>
 
       {hasFilters ? (
-        <Button type="button" variant="ghost" onClick={() => router.push(pathname)}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => router.push(pathname)}
+          className="flex-1 sm:flex-none"
+        >
           <X />
           Clear
         </Button>

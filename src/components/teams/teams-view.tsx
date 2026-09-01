@@ -157,10 +157,11 @@ function TeamCard({ team, currentUserId }: { team: TeamDto; currentUserId: strin
               ) : null}
 
               {team.viewerCanManage ? (
-                <div className="flex gap-1">
+                <div className="flex shrink-0 gap-1">
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="px-2 sm:px-3"
                     onClick={() =>
                       changeRole.mutate({
                         userId: member.user.id,

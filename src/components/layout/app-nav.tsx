@@ -55,7 +55,7 @@ function NavLinks({
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+              'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors sm:py-2',
               active
                 ? 'bg-primary-subtle text-accent-foreground'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -100,7 +100,7 @@ export function MobileNav({ isAdmin }: { isAdmin: boolean }) {
           <Menu />
         </Button>
       </SheetTrigger>
-      <SheetContent side="left" className="w-64">
+      <SheetContent side="left" className="w-72 max-w-[88vw]">
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">

@@ -19,8 +19,10 @@ export function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input',
-        'bg-surface px-3 py-2 text-sm shadow-subtle transition-[color,box-shadow,border-color]',
+        'flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input sm:h-9',
+        // See Input: under 16px, iOS zooms the page in on focus.
+        'bg-surface px-3 py-2 text-base shadow-subtle transition-[color,box-shadow,border-color]',
+        'sm:text-sm',
         'outline-none data-[placeholder]:text-muted-foreground',
         'focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40',
         'disabled:cursor-not-allowed disabled:opacity-50',
@@ -53,7 +55,10 @@ export function SelectContent({
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         className={cn(
-          'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-lg border border-border',
+          // A short viewport - a phone held sideways - cannot show 24rem of
+          // options, and a list taller than the screen scrolls the page
+          // instead of itself.
+          'relative z-50 max-h-[min(24rem,60dvh)] min-w-[8rem] overflow-hidden rounded-lg border border-border',
           'bg-popover text-popover-foreground shadow-overlay data-[state=open]:animate-scale-in',
           position === 'popper' &&
             'data-[side=bottom]:translate-y-1 data-[side=top]:-translate-y-1',
@@ -102,8 +107,8 @@ export function SelectItem({
   return (
     <SelectPrimitive.Item
       className={cn(
-        'relative flex w-full cursor-pointer items-center gap-2 rounded-md py-1.5 pr-8 pl-2',
-        'text-sm outline-none select-none focus:bg-muted focus:text-foreground',
+        'relative flex w-full cursor-pointer items-center gap-2 rounded-md py-2.5 pr-8 pl-2',
+        'text-sm outline-none select-none focus:bg-muted focus:text-foreground sm:py-1.5',
         'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}

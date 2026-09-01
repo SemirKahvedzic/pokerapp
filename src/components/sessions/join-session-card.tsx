@@ -227,7 +227,7 @@ export function JoinSessionCard({
                   type="checkbox"
                   checked={asObserver}
                   onChange={(event) => setAsObserver(event.target.checked)}
-                  className="mt-0.5 size-4 rounded border-input accent-[var(--color-primary)]"
+                  className="mt-0.5 size-5 rounded border-input accent-[var(--color-primary)] sm:size-4"
                 />
                 <span>
                   <span className="inline-flex items-center gap-1.5 font-medium">

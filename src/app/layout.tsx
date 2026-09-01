@@ -31,6 +31,16 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  /**
+   * Shrink the layout viewport when the on-screen keyboard opens rather than
+   * letting it slide over the page. Without this, typing a story title on a
+   * phone hides the dialog's own buttons behind the keyboard.
+   *
+   * Deliberately no `maximumScale`/`userScalable`: pinch-zoom is how people
+   * with low vision read a dense table, and taking it away is never worth the
+   * accidental-zoom it prevents.
+   */
+  interactiveWidget: 'resizes-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#f7f7fb' },
     { media: '(prefers-color-scheme: dark)', color: '#14151f' },

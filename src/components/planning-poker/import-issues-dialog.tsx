@@ -257,7 +257,7 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                           type="checkbox"
                           checked={selected.has(issue.key)}
                           onChange={() => toggle(issue.key)}
-                          className="mt-1 size-4 shrink-0 rounded border-input accent-[var(--color-primary)]"
+                          className="mt-0.5 size-5 shrink-0 rounded border-input accent-[var(--color-primary)] sm:mt-1 sm:size-4"
                         />
                         <span className="min-w-0 flex-1">
                           {/*

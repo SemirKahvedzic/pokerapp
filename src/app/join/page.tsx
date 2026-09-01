@@ -15,7 +15,7 @@ export default async function JoinPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface-sunken">
-      <header className="p-6">
+      <header className="gutter-x py-6 [--gutter:1.5rem]">
         <Link
           href={actor && !actor.isGuest ? '/dashboard' : '/login'}
           className="inline-flex items-center gap-2 rounded font-semibold tracking-tight"
@@ -27,7 +27,7 @@ export default async function JoinPage() {
         </Link>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 pb-16">
+      <main className="gutter-b gutter-x flex flex-1 items-center justify-center [--gutter-b:4rem]">
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-1.5 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">Join a session</h1>

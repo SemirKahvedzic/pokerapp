@@ -29,12 +29,17 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
         success: 'bg-success text-success-foreground shadow-subtle hover:brightness-110',
       },
+      /**
+       * Every size steps down at `sm`. Below that breakpoint the pointer is a
+       * fingertip, and 32-36px is under the ~44px a thumb reliably hits; above
+       * it the pointer is a mouse and the compact desktop density is right.
+       */
       size: {
-        sm: 'h-8 rounded-md px-3 text-xs',
-        default: 'h-9 px-4',
+        sm: 'h-9 rounded-md px-3 text-xs sm:h-8',
+        default: 'h-10 px-4 sm:h-9',
         lg: 'h-11 rounded-lg px-6 text-base',
-        icon: 'size-9',
-        'icon-sm': 'size-8 rounded-md',
+        icon: 'size-10 sm:size-9',
+        'icon-sm': 'size-9 rounded-md sm:size-8',
       },
     },
     defaultVariants: {

@@ -5,10 +5,15 @@ import { cn } from '@/lib/utils';
 /**
  * Tables scroll inside their own container so a wide results table never
  * makes the whole page scroll sideways on a tablet.
+ *
+ * That only works if the table refuses to shrink: left to itself it will
+ * squeeze six columns into 375px and wrap every cell into a column of single
+ * words rather than overflow. Pass a `min-w-*` to any table with more than
+ * about three columns - that is what gives the container something to scroll.
  */
 export function Table({ className, ...props }: React.ComponentProps<'table'>) {
   return (
-    <div className="relative w-full overflow-x-auto">
+    <div className="relative w-full overflow-x-auto overscroll-x-contain scrollbar-thin">
       <table className={cn('w-full caption-bottom text-sm', className)} {...props} />
     </div>
   );

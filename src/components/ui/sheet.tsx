@@ -25,11 +25,15 @@ const sheetVariants = cva(
   {
     variants: {
       side: {
-        top: 'inset-x-0 top-0 border-b border-border',
+        top: 'inset-x-0 top-0 border-b border-border pt-[env(safe-area-inset-top)]',
         bottom:
           'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border-t border-border pb-[env(safe-area-inset-bottom)]',
-        left: 'inset-y-0 left-0 h-full w-3/4 border-r border-border sm:max-w-sm',
-        right: 'inset-y-0 right-0 h-full w-3/4 border-l border-border sm:max-w-sm',
+        // 3/4 of a 375px phone leaves a 94px strip to dismiss through, which
+        // is more than the panel can spare. 88% with a max keeps the dismiss
+        // target usable and the panel legible.
+        left: 'inset-y-0 left-0 h-full w-[88%] border-r border-border pl-[env(safe-area-inset-left)] sm:w-3/4 sm:max-w-sm',
+        right:
+          'inset-y-0 right-0 h-full w-[88%] border-l border-border pr-[env(safe-area-inset-right)] sm:w-3/4 sm:max-w-sm',
       },
     },
     defaultVariants: { side: 'right' },
@@ -59,7 +63,7 @@ export function SheetContent({
       >
         {children}
         {showCloseButton ? (
-          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground opacity-70 transition-opacity hover:opacity-100">
+          <SheetPrimitive.Close className="absolute top-3 right-3 rounded-md p-2.5 text-muted-foreground opacity-70 transition-opacity hover:opacity-100 sm:top-4 sm:right-4 sm:p-1">
             <X className="size-4" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>

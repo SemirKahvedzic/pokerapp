@@ -160,7 +160,7 @@ function UsersTab({
           className="max-w-sm"
         />
 
-        <Table>
+        <Table className="min-w-[46rem]">
           <TableHeader>
             <TableRow>
               <TableHead>Person</TableHead>
@@ -323,7 +323,7 @@ function SessionsTab({ initialSessions }: { initialSessions: AdminSessionsPage }
             }
           />
         ) : (
-          <Table>
+          <Table className="min-w-[56rem]">
             <TableHeader>
               <TableRow>
                 <TableHead>Session</TableHead>
@@ -440,7 +440,7 @@ function AuditTab({ entries }: { entries: AuditEntryView[] }) {
   return (
     <Card>
       <CardContent className="p-5">
-        <Table>
+        <Table className="min-w-[42rem]">
           <TableHeader>
             <TableRow>
               <TableHead>When</TableHead>

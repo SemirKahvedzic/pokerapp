@@ -7,7 +7,9 @@ export function Textarea({ className, ...props }: React.ComponentProps<'textarea
     <textarea
       data-slot="textarea"
       className={cn(
-        'flex min-h-20 w-full rounded-md border border-input bg-surface px-3 py-2 text-sm',
+        // See Input: under 16px, iOS zooms the page in on focus.
+        'flex min-h-20 w-full rounded-md border border-input bg-surface px-3 py-2',
+        'text-base sm:text-sm',
         'shadow-subtle transition-[color,box-shadow,border-color] outline-none',
         'placeholder:text-muted-foreground field-sizing-content',
         'focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40',

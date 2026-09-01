@@ -250,7 +250,9 @@ export function EstimateTrendChart({ data }: { data: AnalyticsOverview['trend'] 
             stroke="var(--color-chart-grid)"
             strokeDasharray="3 3"
           />
-          <XAxis dataKey="label" axisLine={false} {...AXIS_PROPS} />
+          {/* Session dates are long labels. `minTickGap` drops the ones that
+              would collide rather than overprinting them on a narrow phone. */}
+          <XAxis dataKey="label" axisLine={false} minTickGap={28} {...AXIS_PROPS} />
           <YAxis allowDecimals axisLine={false} {...AXIS_PROPS} />
           <Tooltip content={<ChartTooltip unit="story points" />} />
           <Line
@@ -306,7 +308,7 @@ export function ConsensusTrendChart({ data }: { data: AnalyticsOverview['trend']
             stroke="var(--color-chart-grid)"
             strokeDasharray="3 3"
           />
-          <XAxis dataKey="label" axisLine={false} {...AXIS_PROPS} />
+          <XAxis dataKey="label" axisLine={false} minTickGap={28} {...AXIS_PROPS} />
           <YAxis domain={[0, 100]} unit="%" axisLine={false} {...AXIS_PROPS} />
           <Tooltip content={<ChartTooltip unit="%" />} />
           <Line

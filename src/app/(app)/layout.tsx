@@ -28,7 +28,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <AppSidebar isAdmin={isAdmin} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur">
+        <header className="gutter-x sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/85 backdrop-blur">
           <MobileNav isAdmin={isAdmin} />
           <div className="flex-1" />
           <ThemeToggle />
@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           />
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="gutter-b gutter-x flex-1 pt-6 [--gutter-b:1.5rem] sm:[--gutter:1.5rem] lg:[--gutter:2rem]">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
       </div>

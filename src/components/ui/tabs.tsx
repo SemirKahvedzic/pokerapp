@@ -14,8 +14,11 @@ export function TabsList({
   return (
     <TabsPrimitive.List
       className={cn(
-        'inline-flex h-9 items-center justify-center gap-1 rounded-lg bg-muted p-1',
+        'inline-flex h-10 items-center justify-center gap-1 rounded-lg bg-muted p-1 sm:h-9',
         'text-muted-foreground',
+        // Three or four tabs do not fit across a phone. Scrolling the strip
+        // keeps every tab reachable; wrapping it would break the pill.
+        'max-w-full overflow-x-auto scrollbar-thin',
         className,
       )}
       {...props}
@@ -30,7 +33,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1 text-sm',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1 text-sm',
         'font-medium whitespace-nowrap transition-all outline-none',
         'focus-visible:ring-2 focus-visible:ring-ring',
         'disabled:pointer-events-none disabled:opacity-50',

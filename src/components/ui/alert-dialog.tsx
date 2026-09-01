@@ -46,8 +46,9 @@ export function AlertDialogContent({
           // the longest word in the message - a session name, a story title -
           // and push the confirm buttons out of view.
           'grid-cols-[minmax(0,1fr)]',
-          'gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground',
+          'gap-4 rounded-xl border border-border bg-popover p-5 text-popover-foreground sm:p-6',
           'shadow-overlay data-[state=open]:animate-scale-in',
+          'max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain',
           className,
         )}
         {...props}
