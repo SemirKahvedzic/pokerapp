@@ -153,6 +153,8 @@ at once cannot interleave into an inconsistent list.
 | `POST`   | `/api/teams/:id/members`         | `{userId, role}`                                        |
 | `PATCH`  | `/api/teams/:id/members/:userId` | `{role}`. `409` on demoting the last lead               |
 | `DELETE` | `/api/teams/:id/members/:userId` | `409` on removing the last lead                         |
+| `POST`   | `/api/teams/:id/invite`          | Lead or admin. Mints a signed 7-day invite path         |
+| `POST`   | `/api/teams/invites/accept`      | `{token}`. Joins the team as a member                   |
 
 ---
 

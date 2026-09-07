@@ -114,6 +114,20 @@ the audit log with the session's name and code before the row disappears.
 Two invariants protect against lockout: a team cannot lose its last lead, and
 the instance cannot lose its last administrator.
 
+Team invite links carry the invitation instead of the database holding it: a
+team id and an expiry, signed with `AUTH_SECRET`. A valid token grants one
+thing - membership of that team, as a MEMBER, to whoever is signed in when
+they accept. It is never a login: the landing page asks an anonymous visitor
+to register or sign in first, and a guest account is refused, because a guest
+exists only for the session it joined. Accepting is a POST behind a button, so
+following a link can never be what changes your memberships, and the token is
+never written to the audit log.
+
+The trade is that nothing is stored, so an invite cannot be revoked before it
+expires. Seven days is therefore the whole of the control, and the link is as
+shareable as whoever holds it chooses to make it - the same property the
+session join link has.
+
 Deleting a team is narrower than running one: a lead administers the team's
 membership, but only the person who created it - or an admin - can delete it.
 That right survives an empty team. A team you created stays on your list even

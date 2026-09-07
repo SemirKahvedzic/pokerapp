@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 
+import { AuthSwitchLink } from '@/components/auth/auth-switch-link';
 import { LoginForm } from '@/components/auth/login-form';
 import { Skeleton } from '@/components/ui/skeleton';
 import { enabledOAuthProviders } from '@/lib/env';
@@ -25,9 +26,9 @@ export default function LoginPage() {
 
       <p className="text-center text-sm text-muted-foreground">
         Don&apos;t have an account?{' '}
-        <Link href="/register" className="font-medium text-primary hover:underline">
-          Create one
-        </Link>
+        <Suspense fallback={null}>
+          <AuthSwitchLink href="/register">Create one</AuthSwitchLink>
+        </Suspense>
       </p>
 
       <p className="text-center text-sm text-muted-foreground">

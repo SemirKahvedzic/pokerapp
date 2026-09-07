@@ -1,6 +1,11 @@
 import { TeamRole } from '@/generated/prisma/enums';
 
-import { ConflictError, ForbiddenError, NotFoundError } from '../api/errors';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../api/errors';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../audit/actions';
 import { recordAudit } from '../audit/log';
 import {
@@ -14,7 +19,28 @@ import {
   type TeamAuthContext,
 } from '../auth/permissions';
 import { prisma } from '../db';
+import { env } from '../env';
+import {
+  createInviteToken,
+  verifyInviteToken,
+  INVITE_TTL_MS,
+} from '../teams/invite-token';
 import type { CreateTeamInput } from '../validation/team';
+
+export interface TeamInviteDto {
+  /** Path, not a URL: the browser knows which origin it is on. */
+  path: string;
+  teamName: string;
+  expiresAt: string;
+}
+
+export interface TeamInvitePreviewDto {
+  teamId: string;
+  teamName: string;
+  memberCount: number;
+  /** Whoever is looking is already in this team. */
+  alreadyMember: boolean;
+}
 
 /**
  * Team management.
@@ -408,4 +434,126 @@ export async function searchAssignableUsers(
     orderBy: { name: 'asc' },
     take: 20,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Invite links
+// ---------------------------------------------------------------------------
+
+/**
+ * Mint a link that puts whoever opens it into this team.
+ *
+ * Anyone who can add members can invite; the link is how you add someone who
+ * does not have an account yet, and gating it more tightly than the search
+ * would only push people back to asking an admin.
+ */
+export async function createTeamInvite(
+  actor: Actor,
+  teamId: string,
+): Promise<TeamInviteDto> {
+  const { team, authContext } = await loadTeamForManagement(actor, teamId);
+  if (!canManageTeamMembers(actor, authContext)) {
+    throw new ForbiddenError('Only a team lead can invite people.');
+  }
+
+  const expiresAt = Date.now() + INVITE_TTL_MS;
+  const token = createInviteToken({ teamId, expiresAt }, env().AUTH_SECRET);
+
+  await prisma.$transaction(async (tx) => {
+    await recordAudit(tx, {
+      actorId: actor.id,
+      action: AUDIT_ACTIONS.TEAM_INVITE_CREATED,
+      entityType: AUDIT_ENTITY_TYPES.TEAM,
+      entityId: teamId,
+      // The token itself is a credential and is never written down.
+      metadata: { expiresAt: new Date(expiresAt).toISOString() },
+    });
+  });
+
+  return {
+    path: `/invite/${token}`,
+    teamName: team.name,
+    expiresAt: new Date(expiresAt).toISOString(),
+  };
+}
+
+/**
+ * What the landing page may show about an invite before anyone accepts it.
+ *
+ * A team name and a member count, and only for a token that verifies - an
+ * invalid or expired link tells the reader nothing about which teams exist.
+ */
+export async function previewTeamInvite(
+  actor: Actor | null,
+  token: string,
+): Promise<TeamInvitePreviewDto | null> {
+  const payload = verifyInviteToken(token, env().AUTH_SECRET);
+  if (!payload) return null;
+
+  const team = await prisma.team.findUnique({
+    where: { id: payload.teamId },
+    select: { id: true, name: true, _count: { select: { members: true } } },
+  });
+
+  if (!team) return null;
+
+  const alreadyMember = actor
+    ? (await prisma.teamMember.count({
+        where: { teamId: team.id, userId: actor.id },
+      })) > 0
+    : false;
+
+  return {
+    teamId: team.id,
+    teamName: team.name,
+    memberCount: team._count.members,
+    alreadyMember,
+  };
+}
+
+/**
+ * Take up an invite.
+ *
+ * Always as a MEMBER, and idempotent: opening the link twice, or opening one
+ * for a team you are already a lead of, changes nothing about your role.
+ */
+export async function acceptTeamInvite(actor: Actor, token: string): Promise<TeamDto> {
+  const payload = verifyInviteToken(token, env().AUTH_SECRET);
+  if (!payload) {
+    throw new BadRequestError(
+      'That invite link is not valid any more. Ask for a new one.',
+    );
+  }
+
+  if (actor.isGuest) {
+    throw new ForbiddenError('Create an account to join a team.');
+  }
+
+  const team = await prisma.team.findUnique({
+    where: { id: payload.teamId },
+    select: { id: true },
+  });
+  if (!team) throw new NotFoundError('That team could not be found.');
+
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.teamMember.findUnique({
+      where: { teamId_userId: { teamId: team.id, userId: actor.id } },
+      select: { id: true },
+    });
+    if (existing) return;
+
+    await tx.teamMember.create({
+      data: { teamId: team.id, userId: actor.id, role: TeamRole.MEMBER },
+    });
+
+    await recordAudit(tx, {
+      actorId: actor.id,
+      action: AUDIT_ACTIONS.TEAM_INVITE_ACCEPTED,
+      entityType: AUDIT_ENTITY_TYPES.TEAM,
+      entityId: team.id,
+      metadata: { userId: actor.id },
+    });
+  });
+
+  return getTeam(actor, team.id);
 }

@@ -20,6 +20,8 @@ export const AUDIT_ACTIONS = {
   TEAM_MEMBER_ADDED: 'team.member_added',
   TEAM_MEMBER_REMOVED: 'team.member_removed',
   TEAM_MEMBER_ROLE_CHANGED: 'team.member_role_changed',
+  TEAM_INVITE_CREATED: 'team.invite_created',
+  TEAM_INVITE_ACCEPTED: 'team.invite_accepted',
 
   SESSION_CREATED: 'session.created',
   SESSION_UPDATED: 'session.updated',

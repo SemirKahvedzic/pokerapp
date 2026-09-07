@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { Suspense } from 'react';
 
+import { AuthSwitchLink } from '@/components/auth/auth-switch-link';
 import { RegisterForm } from '@/components/auth/register-form';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export const metadata: Metadata = { title: 'Create an account' };
 
@@ -15,13 +17,16 @@ export default function RegisterPage() {
         </p>
       </div>
 
-      <RegisterForm />
+      {/* useSearchParams needs a boundary so the shell can still be static. */}
+      <Suspense fallback={<Skeleton className="h-72 w-full" />}>
+        <RegisterForm />
+      </Suspense>
 
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{' '}
-        <Link href="/login" className="font-medium text-primary hover:underline">
-          Sign in
-        </Link>
+        <Suspense fallback={null}>
+          <AuthSwitchLink href="/login">Sign in</AuthSwitchLink>
+        </Suspense>
       </p>
     </div>
   );

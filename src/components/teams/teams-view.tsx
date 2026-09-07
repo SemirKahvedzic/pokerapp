@@ -1,7 +1,17 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Crown, MoreHorizontal, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Crown,
+  Mail,
+  MoreHorizontal,
+  Plus,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import * as React from 'react';
 
 import {
@@ -47,7 +57,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toaster';
 import { TeamRole } from '@/generated/prisma/enums';
 import { ApiError, api } from '@/lib/api/client';
-import type { TeamDto } from '@/lib/services/team.service';
+import type { TeamDto, TeamInviteDto } from '@/lib/services/team.service';
 
 const TEAMS_KEY = ['teams'] as const;
 
@@ -332,6 +342,97 @@ function CreateTeamDialog() {
  * An empty team deletes like any other: there is no lead left to ask, and
  * its creator keeps seeing it precisely so it can be cleared away.
  */
+/**
+ * Inviting someone who has no account yet.
+ *
+ * It lives at the foot of the search, because that is where the question
+ * arises: you look for a colleague, they are not there, and this is the
+ * answer. The link carries a signed team id and an expiry rather than a row
+ * in a table, so there is nothing to revoke - which is why it is worth
+ * saying on screen how long it lasts.
+ */
+function InviteByLink({ team }: { team: TeamDto }) {
+  const [copied, setCopied] = React.useState(false);
+
+  const invite = useMutation({
+    mutationFn: () => api.post<TeamInviteDto>(`/api/teams/${team.id}/invite`),
+    onError: (error: unknown) => {
+      toast.error(
+        error instanceof ApiError ? error.message : 'Could not create an invite link.',
+      );
+    },
+  });
+
+  const url = invite.data ? `${window.location.origin}${invite.data.path}` : null;
+
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error('Your browser would not let us copy. Select the link instead.');
+    }
+  };
+
+  return (
+    <div className="space-y-3 border-t border-border pt-4">
+      <div>
+        <p className="text-sm font-medium">Not on Roarington Poker yet?</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Send them a link. Whoever opens it can create an account and lands in this team.
+          It stops working after seven days.
+        </p>
+      </div>
+
+      {url === null ? (
+        <Button
+          variant="outline"
+          className="w-full"
+          loading={invite.isPending}
+          onClick={() => invite.mutate()}
+        >
+          <Mail />
+          Create an invite link
+        </Button>
+      ) : (
+        <div className="space-y-2">
+          <Input readOnly value={url} onFocus={(event) => event.target.select()} />
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1"
+              onClick={() => void copy(url)}
+            >
+              {copied ? <Check /> : <Copy />}
+              {copied ? 'Copied' : 'Copy link'}
+            </Button>
+            <Button asChild variant="outline" className="flex-1">
+              {/*
+               * `mailto:` opens the sender's own mail client with the message
+               * written. The app sends no email itself - and an invite that
+               * arrives from a colleague's real address gets opened, where one
+               * from a no-reply address gets filtered.
+               */}
+              <a
+                href={`mailto:?subject=${encodeURIComponent(
+                  `Join ${team.name} on Roarington Poker`,
+                )}&body=${encodeURIComponent(
+                  `You have been invited to join ${team.name} for planning sessions.\n\n${url}\n\nThe link works for seven days.`,
+                )}`}
+              >
+                <Mail />
+                Email it
+              </a>
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DeleteTeamDialog({ team }: { team: TeamDto }) {
   const queryClient = useQueryClient();
 
@@ -481,6 +582,8 @@ function AddMemberDialog({ team }: { team: TeamDto }) {
             </li>
           ) : null}
         </ul>
+
+        <InviteByLink team={team} />
       </DialogContent>
     </Dialog>
   );

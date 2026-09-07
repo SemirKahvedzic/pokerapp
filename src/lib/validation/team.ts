@@ -34,3 +34,11 @@ export const updateTeamMemberSchema = z.object({
 });
 
 export const teamIdParamsSchema = z.object({ id: z.cuid() });
+
+/**
+ * The token is opaque here: its own verifier decides whether it is real.
+ * The bound is only to keep a megabyte of nonsense out of the handler.
+ */
+export const acceptTeamInviteSchema = z.object({
+  token: z.string().min(1).max(512),
+});

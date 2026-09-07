@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle } from 'lucide-react';
 import { signIn } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -17,6 +17,10 @@ import { registerSchema, type RegisterInput } from '@/lib/validation/auth';
 
 export function RegisterForm() {
   const router = useRouter();
+  // Someone who arrived from a team invite has to land back on it, not on
+  // a dashboard that says nothing about why they signed up.
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get('callbackUrl') ?? '/dashboard';
   const [formError, setFormError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -41,11 +45,11 @@ export function RegisterForm() {
       });
 
       if (!result || result.error) {
-        router.push('/login');
+        router.push(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
         return;
       }
 
-      router.push('/dashboard');
+      router.push(callbackUrl);
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError) {
