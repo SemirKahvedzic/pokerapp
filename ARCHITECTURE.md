@@ -139,6 +139,23 @@ When a session completes, `computeSessionResult` writes a `session_results`
 row. History and analytics read that row. A past session's reported average
 therefore never changes because the statistics code was improved afterwards.
 
+### Why closing a session can set an estimate nobody chose
+
+Completion first runs `autoEstimateUnfinishedStories`. A story that was voted
+on and revealed, and then left behind when the room moved on, would otherwise
+finish counted as neither estimated nor skipped: absent from the average, and
+absent from the consensus rate's denominator - so a session where that happened
+to every story reported 0% consensus while its own table listed rows that had
+agreed unanimously.
+
+Such a story now takes the card `suggestEstimate` points at, recorded with no
+`finalizedById`. That null is the record that no person chose it, and it is
+what the summary reads to label the number `auto`. Three limits keep it honest:
+it runs only at completion, so a live session is never raced to a decision the
+moderator is still making; only revealed rounds are read, because unrevealed
+cards stay secret; and a skipped story stays skipped and stays empty, because
+skipping is a decision rather than an omission.
+
 ### Why authorization re-reads the database
 
 The JWT carries identity only. `requireActor` re-reads the user row on every

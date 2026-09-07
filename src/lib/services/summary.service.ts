@@ -1,8 +1,9 @@
-import { RoundState, StoryStatus } from '@/generated/prisma/enums';
+import { StoryStatus } from '@/generated/prisma/enums';
 
 import { ForbiddenError, NotFoundError } from '../api/errors';
 import { canExportSession, type Actor } from '../auth/permissions';
 import { prisma } from '../db';
+import { findDecidingRound } from '../estimation/rounds';
 import { hasConsensus } from '../estimation/stats';
 import type { SessionSummaryDto, SessionSummaryStoryDto } from '../session/dto';
 import { serializeUser } from '../session/serialize';
@@ -46,9 +47,7 @@ export async function getSessionSummary(
   }
 
   const stories: SessionSummaryStoryDto[] = session.stories.map((story) => {
-    const decidingRound = [...story.rounds]
-      .reverse()
-      .find((round) => round.revealedAt !== null || round.state === RoundState.REVEALED);
+    const decidingRound = findDecidingRound(story.rounds);
 
     return {
       id: story.id,
@@ -56,6 +55,8 @@ export async function getSessionSummary(
       externalKey: story.externalKey,
       status: story.status,
       finalEstimate: story.finalEstimate,
+      // Recorded by the session closing rather than by a person.
+      autoEstimated: story.finalEstimate !== null && story.finalizedById === null,
       rounds: story.rounds.length,
       votes: decidingRound?.votes.map((vote) => vote.value) ?? [],
       consensus: decidingRound ? hasConsensus(decidingRound.votes) : false,
@@ -139,6 +140,7 @@ export function summaryToCsv(summary: SessionSummaryDto): string {
     'Issue key',
     'Status',
     'Final estimate',
+    'Auto-filled',
     'Rounds',
     'Votes',
     'Consensus',
@@ -150,6 +152,7 @@ export function summaryToCsv(summary: SessionSummaryDto): string {
     csvCell(story.externalKey),
     csvCell(story.status),
     csvCell(story.finalEstimate),
+    csvCell(story.finalEstimate === null ? '' : story.autoEstimated ? 'yes' : 'no'),
     csvCell(story.rounds),
     csvCell(story.votes.join(' ')),
     csvCell(story.consensus ? 'yes' : 'no'),
@@ -224,8 +227,11 @@ export async function summaryToPdf(summary: SessionSummaryDto): Promise<Uint8Arr
   for (const story of summary.stories) {
     const key = story.externalKey ? `${story.externalKey} · ` : '';
     write(`${key}${story.title}`, { bold: true });
+    const estimate = story.finalEstimate
+      ? `${story.finalEstimate}${story.autoEstimated ? ' (auto)' : ''}`
+      : '—';
     write(
-      `Estimate: ${story.finalEstimate ?? '—'} · Rounds: ${story.rounds} · ` +
+      `Estimate: ${estimate} · Rounds: ${story.rounds} · ` +
         `Votes: ${story.votes.join(', ') || '—'} · ` +
         `Consensus: ${story.consensus ? 'yes' : 'no'}`,
       { size: 9, color: muted, x: margin + 12 },

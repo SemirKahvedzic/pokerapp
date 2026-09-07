@@ -11,8 +11,11 @@ import type { SessionSnapshotDto } from '@/lib/session/dto';
  * What the moderator does with a revealed round: agree a number, send it
  * back for another round, or park the story.
  *
- * The suggested card is pre-selected but never auto-applied - the estimate is
- * the team's decision, and the tool should not quietly make it for them.
+ * The suggested card is pre-selected but never auto-applied while the session
+ * is live - the estimate is the team's decision, and the tool should not race
+ * the moderator to it. Closing the session is the exception: a story that was
+ * revealed and then left behind takes this same suggestion, marked as
+ * automatic, rather than finishing as if it had never been voted on.
  */
 
 export interface ConsensusPanelProps {

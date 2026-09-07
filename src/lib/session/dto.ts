@@ -184,6 +184,9 @@ export interface SessionSummaryStoryDto {
   readonly externalKey: string | null;
   readonly status: StoryStatus;
   readonly finalEstimate: string | null;
+  /** True when the session was closed with no estimate set and the
+   *  votes supplied one. Nobody chose it, so the summary says so. */
+  readonly autoEstimated: boolean;
   readonly rounds: number;
   readonly votes: readonly string[];
   readonly consensus: boolean;

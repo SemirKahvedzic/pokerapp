@@ -1,6 +1,7 @@
-import { RoundState, StoryStatus } from '@/generated/prisma/enums';
+import { StoryStatus } from '@/generated/prisma/enums';
 
 import type { PrismaTransaction } from '../db';
+import { findDecidingRound } from '../estimation/rounds';
 import { parseCardValue } from '../estimation/scales';
 import { hasConsensus } from '../estimation/stats';
 
@@ -81,9 +82,7 @@ export async function computeSessionResult(
    * discussed and then converged, which is exactly the behaviour we want.
    */
   const consensusReached = estimated.filter((story) => {
-    const decidingRound = [...story.rounds]
-      .reverse()
-      .find((round) => round.revealedAt !== null || round.state === RoundState.REVEALED);
+    const decidingRound = findDecidingRound(story.rounds);
     return decidingRound ? hasConsensus(decidingRound.votes) : false;
   }).length;
 

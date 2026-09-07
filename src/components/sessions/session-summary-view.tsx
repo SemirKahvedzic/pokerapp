@@ -126,7 +126,9 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
         <StatCard
           label="Consensus"
           value={formatPercent(summary.consensusRate)}
-          hint={`Average estimate ${formatNumber(summary.averageEstimate)}`}
+          hint={`Of ${summary.estimatedStories} estimated · avg ${formatNumber(
+            summary.averageEstimate,
+          )}`}
         />
       </div>
 
@@ -194,7 +196,19 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
                   </TableCell>
                   <TableCell className="text-right">
                     {story.finalEstimate ? (
-                      <span className="font-semibold tabular">{story.finalEstimate}</span>
+                      <span className="inline-flex items-center justify-end gap-1.5">
+                        <span className="font-semibold tabular">
+                          {story.finalEstimate}
+                        </span>
+                        {story.autoEstimated ? (
+                          <Badge
+                            variant="muted"
+                            title="No estimate was set, so closing the session recorded the card the votes pointed at."
+                          >
+                            auto
+                          </Badge>
+                        ) : null}
+                      </span>
                     ) : (
                       <Badge variant="muted">
                         {story.status === 'SKIPPED' ? 'Skipped' : 'Not estimated'}

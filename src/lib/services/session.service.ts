@@ -47,6 +47,7 @@ import type {
   ListSessionsQuery,
   UpdateSessionInput,
 } from '../validation/session';
+import { autoEstimateUnfinishedStories } from './auto-estimate';
 import { ensureOpenRound } from './round';
 import { computeSessionResult } from './session-result';
 
@@ -566,6 +567,11 @@ export async function completeSession(
         timerStartedAt: null,
       },
     });
+
+    // Before the totals are frozen: a story that was revealed and then
+    // left behind takes the card its votes point at, so it is counted
+    // rather than silently dropped out of every number on the summary.
+    await autoEstimateUnfinishedStories(tx, sessionId, actor.id, completedAt);
 
     await computeSessionResult(tx, sessionId, completedAt);
 
