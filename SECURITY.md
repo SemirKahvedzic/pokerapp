@@ -114,6 +114,14 @@ the audit log with the session's name and code before the row disappears.
 Two invariants protect against lockout: a team cannot lose its last lead, and
 the instance cannot lose its last administrator.
 
+Deleting a team is narrower than running one: a lead administers the team's
+membership, but only the person who created it - or an admin - can delete it.
+That right survives an empty team. A team you created stays on your list even
+once you are not a member of it, so a team whose people are all gone can still
+be cleared away by its creator rather than only by an admin, and the deletion
+is written to the audit log with the team's name. The sessions it ran are kept:
+their `teamId` is `ON DELETE SET NULL`, so history outlives the team.
+
 ---
 
 ## Input validation

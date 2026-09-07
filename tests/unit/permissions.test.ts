@@ -220,5 +220,23 @@ describe('teams', () => {
   it('only lets the creator or an admin delete a team', () => {
     expect(canDeleteTeam(lead, team())).toBe(true);
     expect(canDeleteTeam(developer, team({ membershipRole: TeamRole.LEAD }))).toBe(false);
+    expect(canDeleteTeam(developer, team({ membershipRole: TeamRole.MEMBER }))).toBe(
+      false,
+    );
+  });
+
+  it('still deletes a team nobody is left in', () => {
+    // No members means no lead, so there is nobody to promote and ask. The
+    // creator can still clear it away - and can still see it, or the right
+    // would be unreachable.
+    const emptied = team({ membershipRole: null });
+    expect(canViewTeam(lead, emptied)).toBe(true);
+    expect(canDeleteTeam(lead, emptied)).toBe(true);
+
+    // And when the creator's account is gone too, an admin is all that is
+    // left to clean up after it.
+    const orphaned = team({ createdById: null, membershipRole: null });
+    expect(canDeleteTeam(admin, orphaned)).toBe(true);
+    expect(canDeleteTeam(developer, orphaned)).toBe(false);
   });
 });

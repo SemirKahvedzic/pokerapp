@@ -145,7 +145,7 @@ at once cannot interleave into an inconsistent list.
 
 | Method   | Path                             | Notes                                                   |
 | -------- | -------------------------------- | ------------------------------------------------------- |
-| `GET`    | `/api/teams`                     | Your teams; all teams for an admin                      |
+| `GET`    | `/api/teams`                     | Teams you are in or created; all of them for an admin   |
 | `POST`   | `/api/teams`                     | `{name, description?, memberIds?}`. You become the lead |
 | `GET`    | `/api/teams/:id`                 | One team with its members                               |
 | `PATCH`  | `/api/teams/:id`                 | Lead or admin                                           |

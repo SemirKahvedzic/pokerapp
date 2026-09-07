@@ -4,6 +4,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Crown, MoreHorizontal, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import * as React from 'react';
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { UserAvatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -130,7 +141,10 @@ function TeamCard({ team, currentUserId }: { team: TeamDto; currentUserId: strin
               {team.sessionCount} session{team.sessionCount === 1 ? '' : 's'}
             </CardDescription>
           </div>
-          {team.viewerCanManage ? <AddMemberDialog team={team} /> : null}
+          <div className="flex shrink-0 items-center gap-1">
+            {team.viewerCanManage ? <AddMemberDialog team={team} /> : null}
+            {team.viewerCanDelete ? <DeleteTeamDialog team={team} /> : null}
+          </div>
         </div>
         {team.description ? (
           <p className="mt-2 text-sm text-muted-foreground">{team.description}</p>
@@ -138,6 +152,12 @@ function TeamCard({ team, currentUserId }: { team: TeamDto; currentUserId: strin
       </CardHeader>
 
       <CardContent>
+        {team.members.length === 0 ? (
+          <p className="px-1 py-1.5 text-sm text-muted-foreground">
+            Nobody is in this team yet.
+          </p>
+        ) : null}
+
         <ul className="space-y-1">
           {team.members.map((member) => (
             <li
@@ -301,6 +321,75 @@ function CreateTeamDialog() {
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Deleting a team belongs to whoever created it, and to an admin. A lead of
+ * a team they did not create can run it - add and remove its people - but
+ * cannot delete it out from under them.
+ *
+ * An empty team deletes like any other: there is no lead left to ask, and
+ * its creator keeps seeing it precisely so it can be cleared away.
+ */
+function DeleteTeamDialog({ team }: { team: TeamDto }) {
+  const queryClient = useQueryClient();
+
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/api/teams/${team.id}`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: TEAMS_KEY });
+      toast.success('Team deleted');
+    },
+    onError: (error: unknown) => {
+      toast.error(
+        error instanceof ApiError ? error.message : 'Could not delete the team.',
+      );
+    },
+  });
+
+  // Sessions outlive their team - the foreign key is ON DELETE SET NULL -
+  // and saying so is the difference between a confident click and a support
+  // question about lost history.
+  const forMembers =
+    team.memberCount > 0
+      ? ` for its ${team.memberCount} member${team.memberCount === 1 ? '' : 's'}`
+      : '';
+  const keptSessions =
+    team.sessionCount > 0
+      ? ` Its ${team.sessionCount} session${team.sessionCount === 1 ? '' : 's'} are` +
+        ' kept, and stay in history with no team attached.'
+      : '';
+
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0"
+          disabled={remove.isPending}
+          aria-label={`Delete ${team.name}`}
+        >
+          <Trash2 className="text-destructive" />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete this team?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {`“${team.name}” will be permanently removed${forMembers}.` +
+              `${keptSessions} This cannot be undone.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => remove.mutate()}>
+            Delete team
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

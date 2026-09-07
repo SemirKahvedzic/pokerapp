@@ -51,6 +51,57 @@ export interface TeamDto {
   members: TeamMemberDto[];
   viewerRole: TeamRole | null;
   viewerCanManage: boolean;
+  /** Narrower than `viewerCanManage`: only the creator, or an admin. */
+  viewerCanDelete: boolean;
+}
+
+/** What both read paths load, and all `toDto` needs. */
+interface TeamRecord {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  createdAt: Date;
+  createdById: string | null;
+  members: Array<{
+    id: string;
+    role: TeamRole;
+    joinedAt: Date;
+    user: { id: string; name: string; email: string | null; image: string | null };
+  }>;
+  _count: { members: number; sessions: number };
+}
+
+const TEAM_INCLUDE = {
+  members: { select: MEMBER_SELECT, orderBy: { joinedAt: 'asc' } },
+  _count: { select: { members: true, sessions: true } },
+} as const;
+
+function toDto(team: TeamRecord, actor: Actor): TeamDto {
+  const authContext = toAuthContext(team, actor.id);
+  return {
+    id: team.id,
+    name: team.name,
+    slug: team.slug,
+    description: team.description,
+    createdAt: team.createdAt.toISOString(),
+    memberCount: team._count.members,
+    sessionCount: team._count.sessions,
+    members: team.members.map((member) => ({
+      id: member.id,
+      role: member.role,
+      joinedAt: member.joinedAt.toISOString(),
+      user: {
+        id: member.user.id,
+        name: member.user.name,
+        email: member.user.email,
+        image: member.user.image,
+      },
+    })),
+    viewerRole: authContext.membershipRole,
+    viewerCanManage: canManageTeamMembers(actor, authContext),
+    viewerCanDelete: canDeleteTeam(actor, authContext),
+  };
 }
 
 /** URL-safe slug, de-duplicated with a numeric suffix. */
@@ -132,78 +183,35 @@ export async function createTeam(actor: Actor, input: CreateTeamInput): Promise<
 export async function getTeam(actor: Actor, teamId: string): Promise<TeamDto> {
   const team = await prisma.team.findUnique({
     where: { id: teamId },
-    include: {
-      members: { select: MEMBER_SELECT, orderBy: { joinedAt: 'asc' } },
-      _count: { select: { members: true, sessions: true } },
-    },
+    include: TEAM_INCLUDE,
   });
 
   if (!team) throw new NotFoundError('That team could not be found.');
 
-  const authContext = toAuthContext(team, actor.id);
-  if (!canViewTeam(actor, authContext)) {
+  if (!canViewTeam(actor, toAuthContext(team, actor.id))) {
     throw new ForbiddenError('You are not a member of this team.');
   }
 
-  return {
-    id: team.id,
-    name: team.name,
-    slug: team.slug,
-    description: team.description,
-    createdAt: team.createdAt.toISOString(),
-    memberCount: team._count.members,
-    sessionCount: team._count.sessions,
-    members: team.members.map((member) => ({
-      id: member.id,
-      role: member.role,
-      joinedAt: member.joinedAt.toISOString(),
-      user: {
-        id: member.user.id,
-        name: member.user.name,
-        email: member.user.email,
-        image: member.user.image,
-      },
-    })),
-    viewerRole: authContext.membershipRole,
-    viewerCanManage: canManageTeamMembers(actor, authContext),
-  };
+  return toDto(team, actor);
 }
 
 export async function listTeamsForActor(actor: Actor): Promise<TeamDto[]> {
   const teams = await prisma.team.findMany({
-    where: isAdmin(actor) ? {} : { members: { some: { userId: actor.id } } },
-    include: {
-      members: { select: MEMBER_SELECT, orderBy: { joinedAt: 'asc' } },
-      _count: { select: { members: true, sessions: true } },
-    },
+    /*
+     * A team you created stays on your list even once you are no longer in
+     * it, matching `canViewTeam`. Without this, an emptied team would be
+     * invisible to the one person besides an admin allowed to delete it.
+     */
+    where: isAdmin(actor)
+      ? {}
+      : {
+          OR: [{ members: { some: { userId: actor.id } } }, { createdById: actor.id }],
+        },
+    include: TEAM_INCLUDE,
     orderBy: { name: 'asc' },
   });
 
-  return teams.map((team) => {
-    const authContext = toAuthContext(team, actor.id);
-    return {
-      id: team.id,
-      name: team.name,
-      slug: team.slug,
-      description: team.description,
-      createdAt: team.createdAt.toISOString(),
-      memberCount: team._count.members,
-      sessionCount: team._count.sessions,
-      members: team.members.map((member) => ({
-        id: member.id,
-        role: member.role,
-        joinedAt: member.joinedAt.toISOString(),
-        user: {
-          id: member.user.id,
-          name: member.user.name,
-          email: member.user.email,
-          image: member.user.image,
-        },
-      })),
-      viewerRole: authContext.membershipRole,
-      viewerCanManage: canManageTeamMembers(actor, authContext),
-    };
-  });
+  return teams.map((team) => toDto(team, actor));
 }
 
 async function loadTeamForManagement(actor: Actor, teamId: string) {
