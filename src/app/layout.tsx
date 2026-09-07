@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
 
 import { Providers } from '@/components/providers';
+import { DEFAULT_THEME, THEME_COLORS } from '@/lib/theme';
 
 import './globals.css';
 
@@ -41,15 +42,28 @@ export const viewport: Viewport = {
    * accidental-zoom it prevents.
    */
   interactiveWidget: 'resizes-content',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f7f7fb' },
-    { media: '(prefers-color-scheme: dark)', color: '#14151f' },
-  ],
+  /*
+   * One value, not a `prefers-color-scheme` pair: the theme is a choice
+   * stored per browser rather than the operating system's setting, so the
+   * pair would have described a page that is not on screen. `ThemeColorMeta`
+   * rewrites this when the visitor picks a theme.
+   */
+  themeColor: THEME_COLORS[DEFAULT_THEME],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={inter.variable}>
+    /*
+     * The default theme is on the server-rendered markup too. next-themes
+     * swaps the class before first paint anyway, but this way the very first
+     * frame - and a visit with JavaScript still loading - is the dark page
+     * the visitor is meant to land on rather than a white flash.
+     */
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${inter.variable} ${DEFAULT_THEME}`}
+    >
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         <Providers>{children}</Providers>
       </body>

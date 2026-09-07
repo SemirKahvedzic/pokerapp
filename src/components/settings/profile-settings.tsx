@@ -128,7 +128,8 @@ export function ProfileSettings({
         <CardHeader>
           <CardTitle>Appearance</CardTitle>
           <CardDescription>
-            The room is designed for dark mode - it reads better on a projector.
+            The room is designed for dark mode - it reads better on a projector - so that
+            is what you start with. Light and System are remembered per browser.
           </CardDescription>
         </CardHeader>
         <CardContent>
