@@ -1,10 +1,12 @@
 'use client';
 
-import { ExternalLink, Tag, User } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, Tag, User } from 'lucide-react';
 import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { UserAvatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { truncateAtWord } from '@/lib/format';
 import type { StoryDto } from '@/lib/session/dto';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +24,75 @@ const PRIORITY_STYLES = {
   HIGH: { label: 'High', variant: 'warning' },
   HIGHEST: { label: 'Highest', variant: 'destructive' },
 } as const;
+
+/**
+ * How much of a description the room shows before it has to be asked for.
+ *
+ * An imported tracker issue can carry pages of acceptance criteria, and a
+ * story that long pushes the deck - the thing everyone is waiting to use -
+ * off the bottom of the screen.
+ */
+const DESCRIPTION_PREVIEW_CHARS = 1000;
+
+/**
+ * Collapsing is only worth a button when it hides something. Below this
+ * much overflow the whole description is shown instead: a "Show more" that
+ * reveals two more lines costs the reader more than it saves them.
+ */
+const DESCRIPTION_SLACK_CHARS = 200;
+
+function StoryDescription({
+  storyId,
+  description,
+}: {
+  storyId: string;
+  description: string;
+}) {
+  const [expanded, setExpanded] = React.useState(false);
+  const [seenStoryId, setSeenStoryId] = React.useState(storyId);
+
+  // The card is not remounted between stories - the room swaps its props -
+  // so without this the next story opens already unfolded. Adjusting state
+  // during render is React's documented pattern for exactly this.
+  if (storyId !== seenStoryId) {
+    setSeenStoryId(storyId);
+    setExpanded(false);
+  }
+
+  const isLong = description.length > DESCRIPTION_PREVIEW_CHARS + DESCRIPTION_SLACK_CHARS;
+  const shown =
+    isLong && !expanded
+      ? `${truncateAtWord(description, DESCRIPTION_PREVIEW_CHARS)}…`
+      : description;
+
+  return (
+    <div className="mt-3">
+      {/* `break-words`: tracker descriptions arrive with bare URLs in them,
+          and one of those is a single unbreakable word wide enough to push
+          the card off a phone screen. */}
+      <p
+        id={`story-description-${storyId}`}
+        className="text-sm leading-relaxed break-words whitespace-pre-wrap text-muted-foreground"
+      >
+        {shown}
+      </p>
+
+      {isLong ? (
+        <Button
+          variant="link"
+          size="sm"
+          className="mt-1 px-0"
+          aria-expanded={expanded}
+          aria-controls={`story-description-${storyId}`}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? <ChevronUp /> : <ChevronDown />}
+          {expanded ? 'Show less' : 'Show more'}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 export interface StoryCardProps {
   story: StoryDto;
@@ -74,9 +145,7 @@ export function StoryCard({ story, storyNumber, totalStories }: StoryCardProps) 
       </h2>
 
       {story.description ? (
-        <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {story.description}
-        </p>
+        <StoryDescription storyId={story.id} description={story.description} />
       ) : null}
 
       {(story.labels.length > 0 || story.assignee) && (

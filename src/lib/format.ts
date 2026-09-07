@@ -38,6 +38,27 @@ export function formatNumber(value: number | null, fallback = '–'): string {
   return String(value);
 }
 
+/**
+ * Cut text to at most `limit` characters, on a word boundary.
+ *
+ * Prose is cut back to the last space before the limit rather than
+ * mid-word, because a preview ending in "the specificat" reads as a bug.
+ * A single unbroken run longer than the limit - a URL, a stack trace - has
+ * no boundary to find, so it is cut where it lands.
+ */
+export function truncateAtWord(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+
+  const cut = text.slice(0, limit);
+  const lastBreak = cut.search(/\s\S*$/);
+  // Only honour the boundary when it leaves most of the allowance in
+  // place; a break at character 4 of 1000 is not a word boundary worth
+  // having.
+  const kept = lastBreak > limit * 0.6 ? cut.slice(0, lastBreak) : cut;
+
+  return kept.trimEnd();
+}
+
 const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
