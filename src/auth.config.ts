@@ -27,8 +27,15 @@ const PUBLIC_ROUTES = [
   '/api/health',
 ] as const;
 
-/** Route prefixes that are public, e.g. joining a session by link. */
-const PUBLIC_PREFIXES = ['/join/', '/api/auth/'] as const;
+/**
+ * Route prefixes that are public, e.g. joining a session by link.
+ *
+ * `/invite/` is here for the same reason `/join/` is, and more sharply: the
+ * person following a team invite may have no account at all, so redirecting
+ * them to sign in is a dead end rather than a detour. The page itself decides
+ * what to show them, and the token is verified there.
+ */
+const PUBLIC_PREFIXES = ['/join/', '/invite/', '/api/auth/'] as const;
 
 export function isPublicRoute(pathname: string): boolean {
   if ((PUBLIC_ROUTES as readonly string[]).includes(pathname)) return true;
