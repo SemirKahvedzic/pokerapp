@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Crown, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { Crown, MoreHorizontal, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import * as React from 'react';
 
 import { UserAvatar } from '@/components/ui/avatar';
@@ -14,6 +14,12 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -108,7 +114,13 @@ function TeamCard({ team, currentUserId }: { team: TeamDto; currentUserId: strin
   });
 
   return (
-    <Card>
+    /*
+     * A grid item sizes its track to its own content unless told otherwise,
+     * and a member row is full of text that must not wrap. Without `min-w-0`
+     * that content minimum - some 465px - becomes the width of the page, and
+     * a phone scrolls sideways to reach the end of every card.
+     */
+    <Card className="min-w-0">
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -138,10 +150,10 @@ function TeamCard({ team, currentUserId }: { team: TeamDto; currentUserId: strin
                 className="size-8"
               />
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 truncate text-sm font-medium">
-                  {member.user.name}
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <span className="min-w-0 truncate">{member.user.name}</span>
                   {member.user.id === currentUserId ? (
-                    <span className="text-xs text-muted-foreground">(you)</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">(you)</span>
                   ) : null}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
@@ -152,35 +164,49 @@ function TeamCard({ team, currentUserId }: { team: TeamDto; currentUserId: strin
               {member.role === TeamRole.LEAD ? (
                 <Badge variant="warning" className="gap-1">
                   <Crown className="size-3" />
-                  Lead
+                  {/* The word costs ~30px, and on a 320px screen that is the
+                      difference between a readable name and three letters. The
+                      crown carries it there; the label is still announced. */}
+                  <span className="max-sm:sr-only">Lead</span>
                 </Badge>
               ) : null}
 
               {team.viewerCanManage ? (
-                <div className="flex shrink-0 gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="px-2 sm:px-3"
-                    onClick={() =>
-                      changeRole.mutate({
-                        userId: member.user.id,
-                        role:
-                          member.role === TeamRole.LEAD ? TeamRole.MEMBER : TeamRole.LEAD,
-                      })
-                    }
-                  >
-                    {member.role === TeamRole.LEAD ? 'Demote' : 'Make lead'}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Remove ${member.user.name}`}
-                    onClick={() => removeMember.mutate(member.user.id)}
-                  >
-                    <Trash2 className="text-destructive" />
-                  </Button>
-                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="shrink-0"
+                      aria-label={`Actions for ${member.user.name}`}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        changeRole.mutate({
+                          userId: member.user.id,
+                          role:
+                            member.role === TeamRole.LEAD
+                              ? TeamRole.MEMBER
+                              : TeamRole.LEAD,
+                        })
+                      }
+                    >
+                      <Crown />
+                      {member.role === TeamRole.LEAD ? 'Demote to member' : 'Make lead'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => removeMember.mutate(member.user.id)}
+                    >
+                      <Trash2 />
+                      Remove from team
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               ) : null}
             </li>
           ))}
