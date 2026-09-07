@@ -167,7 +167,7 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
             */}
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
               {(integrations.data?.length ?? 0) > 1 ? (
-                <div className="space-y-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label htmlFor="import-integration">Tracker</Label>
                   <Select
                     value={activeIntegrationId ?? ''}
@@ -190,7 +190,7 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                 </div>
               ) : null}
 
-              <div className="space-y-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="import-project">Project</Label>
                 <Select
                   value={projectKey ?? ''}

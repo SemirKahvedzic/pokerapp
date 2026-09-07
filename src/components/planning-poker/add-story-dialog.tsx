@@ -149,7 +149,7 @@ export function AddStoryDialog({
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               <Label htmlFor="story-priority">Priority</Label>
               <Select
                 value={priorityValue}

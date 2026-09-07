@@ -10,6 +10,13 @@ export const Select = SelectPrimitive.Root;
 export const SelectGroup = SelectPrimitive.Group;
 export const SelectValue = SelectPrimitive.Value;
 
+/**
+ * Stack a label and a trigger with `flex flex-col gap-*`, never with
+ * `space-y-*`. Inside a form, Radix renders a hidden native select after
+ * the trigger so the value submits, and Tailwind v4 puts the `space-y`
+ * margin on `> :not(:last-child)` - the trigger is no longer last, so it
+ * takes a trailing margin and the field floats above its neighbours.
+ */
 export function SelectTrigger({
   className,
   children,

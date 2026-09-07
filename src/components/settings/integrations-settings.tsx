@@ -261,7 +261,7 @@ function ConnectJiraDialog({
           </div>
 
           {teams.length > 0 ? (
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               <Label htmlFor="jira-team">Available to</Label>
               <Select
                 value={form.teamId || 'none'}

@@ -62,7 +62,16 @@ export function HistoryFilters({
         setParam('search', search);
       }}
     >
-      <div className="w-full space-y-1.5 sm:min-w-48 sm:flex-1">
+      {/*
+       * Every field on this row stacks with `flex flex-col gap-1.5`, not
+       * `space-y-1.5`. Inside a form, Radix renders a hidden native select
+       * after the trigger to carry the value, and Tailwind v4 hangs the
+       * `space-y` margin on `:not(:last-child)` - so the trigger stopped
+       * being the last child and picked up a trailing 6px. That made the
+       * two selects sit 6px above the search field and the Apply button.
+       * A gap belongs to the container and cannot be stolen this way.
+       */}
+      <div className="flex w-full flex-col gap-1.5 sm:min-w-48 sm:flex-1">
         <Label htmlFor="history-search">Search</Label>
         <div className="relative">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -76,7 +85,7 @@ export function HistoryFilters({
         </div>
       </div>
 
-      <div className="w-[calc(50%-0.375rem)] space-y-1.5 sm:w-44">
+      <div className="flex w-[calc(50%-0.375rem)] flex-col gap-1.5 sm:w-44">
         <Label htmlFor="history-status">Status</Label>
         <Select
           value={searchParams.get('status') ?? SessionStatus.COMPLETED}
@@ -97,7 +106,7 @@ export function HistoryFilters({
       </div>
 
       {teams.length > 0 ? (
-        <div className="w-[calc(50%-0.375rem)] space-y-1.5 sm:w-44">
+        <div className="flex w-[calc(50%-0.375rem)] flex-col gap-1.5 sm:w-44">
           <Label htmlFor="history-team">Team</Label>
           <Select
             value={searchParams.get('teamId') ?? ALL}

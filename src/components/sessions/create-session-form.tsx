@@ -164,7 +164,7 @@ export function CreateSessionForm({
             ) : null}
           </div>
 
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             <Label htmlFor="session-team">Team</Label>
             {teams.length === 0 ? (
               <p className="text-sm text-muted-foreground">
@@ -336,7 +336,7 @@ export function CreateSessionForm({
 
           <Separator />
 
-          <div className="space-y-2 py-3">
+          <div className="flex flex-col gap-2 py-3">
             <Label htmlFor="session-timer">Timer</Label>
             <Select
               value={timerMode}
