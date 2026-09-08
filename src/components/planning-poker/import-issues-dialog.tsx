@@ -65,6 +65,17 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
    * is not a thing.
    */
   const [scope, setScope] = React.useState<string>(BACKLOG);
+  /*
+   * Off by default, and visible either way.
+   *
+   * It used to be hardcoded on, which quietly ANDed `"Story Points" IS EMPTY`
+   * into every search: pick the active sprint, where most issues already carry
+   * points, and the dialog answered "no unestimated issues matched" with no
+   * hint that it had filtered anything. Showing everything and marking what
+   * already has an estimate is the honest default - re-estimating a story the
+   * team disagrees with is a normal reason to open this dialog.
+   */
+  const [unestimatedOnly, setUnestimatedOnly] = React.useState(false);
   const [search, setSearch] = React.useState('');
   const [submittedSearch, setSubmittedSearch] = React.useState('');
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -129,10 +140,12 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
       projectKey,
       boardId,
       boardId ? scope : null,
+      unestimatedOnly,
       submittedSearch,
     ],
     queryFn: async () => {
-      const params = new URLSearchParams({ unestimatedOnly: 'true' });
+      const params = new URLSearchParams();
+      if (unestimatedOnly) params.set('unestimatedOnly', 'true');
       if (projectKey) params.set('projectKey', projectKey);
       if (submittedSearch) params.set('query', submittedSearch);
       if (boardId) {
@@ -242,7 +255,12 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                     <SelectContent>
                       {(integrations.data ?? []).map((integration) => (
                         <SelectItem key={integration.id} value={integration.id}>
-                          {integration.name}
+                          {/*
+                            Two connections to the same site are both called
+                            "Jira" as often as not. The account is what tells
+                            them apart, and whose issues you are about to see.
+                          */}
+                          {integration.name} · {integration.accountEmail}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -353,10 +371,25 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
               </Button>
             </form>
 
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={unestimatedOnly}
+                onChange={(event) => setUnestimatedOnly(event.target.checked)}
+                className="size-4 rounded border-input accent-[var(--color-primary)]"
+              />
+              Only issues without an estimate
+              {/*
+                The one filter that stays on regardless, said out loud rather
+                than left to be discovered by an empty list.
+              */}
+              <span className="ml-auto text-xs">Finished issues are never listed</span>
+            </label>
+
             <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
               {!projectKey ? (
                 <p className="p-6 text-center text-sm text-muted-foreground">
-                  Choose a project to see its unestimated issues.
+                  Choose a project to see its issues.
                 </p>
               ) : issues.isLoading ? (
                 <div className="space-y-2 p-3">
@@ -366,7 +399,9 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                 </div>
               ) : (issues.data?.length ?? 0) === 0 ? (
                 <p className="p-6 text-center text-sm text-muted-foreground">
-                  No unestimated issues matched.
+                  {unestimatedOnly
+                    ? 'Nothing here is without an estimate. Untick the filter to see the rest.'
+                    : 'No issues matched.'}
                 </p>
               ) : (
                 <ul className="divide-y divide-border">
@@ -396,6 +431,16 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                             <Badge variant="muted" className="shrink-0 text-[10px]">
                               {issue.status}
                             </Badge>
+                            {/*
+                              Now that estimated issues are listed, the ones
+                              that already carry points say so - importing one
+                              to re-estimate it is a choice, not an accident.
+                            */}
+                            {issue.existingEstimate !== null ? (
+                              <Badge variant="outline" className="shrink-0 text-[10px]">
+                                {issue.existingEstimate} pts
+                              </Badge>
+                            ) : null}
                           </span>
                           {issue.description ? (
                             // No `block` here: line-clamp needs its own
