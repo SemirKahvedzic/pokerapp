@@ -32,12 +32,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <MobileNav isAdmin={isAdmin} />
           <div className="flex-1" />
           <ThemeToggle />
-          <UserMenu
-            name={actor.name}
-            email={actor.email}
-            image={actor.image}
-            isAdmin={isAdmin}
-          />
+          <UserMenu name={actor.name} email={actor.email} image={actor.image} />
         </header>
 
         <main className="gutter-b gutter-x flex-1 pt-6 [--gutter-b:1.5rem] sm:[--gutter:1.5rem] lg:[--gutter:2rem]">

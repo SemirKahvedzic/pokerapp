@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Settings, Shield } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import Link from 'next/link';
 import * as React from 'react';
@@ -20,10 +20,17 @@ export interface UserMenuProps {
   name: string;
   email: string | null;
   image: string | null;
-  isAdmin: boolean;
 }
 
-export function UserMenu({ name, email, image, isAdmin }: UserMenuProps) {
+/**
+ * Account menu.
+ *
+ * Deliberately only what belongs to the person signed in. Administration is a
+ * destination rather than an account action, and it is already in the sidebar
+ * for the people who have it - listing it here as well put one page in two
+ * menus, which leaves the reader wondering whether they are the same page.
+ */
+export function UserMenu({ name, email, image }: UserMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -49,15 +56,6 @@ export function UserMenu({ name, email, image, isAdmin }: UserMenuProps) {
             Settings
           </Link>
         </DropdownMenuItem>
-
-        {isAdmin ? (
-          <DropdownMenuItem asChild>
-            <Link href="/admin">
-              <Shield />
-              Admin
-            </Link>
-          </DropdownMenuItem>
-        ) : null}
 
         <DropdownMenuSeparator />
         <DropdownMenuItem
