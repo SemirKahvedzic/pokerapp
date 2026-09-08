@@ -15,6 +15,7 @@ import {
   canManageStories,
   canManageTeamMembers,
   canModerateSession,
+  canSendReaction,
   canUpdateTeam,
   canViewSession,
   canViewTeam,
@@ -168,6 +169,47 @@ describe('moderation controls', () => {
     const ctx = session({ status: SessionStatus.COMPLETED });
     expect(canModerateSession(moderator, ctx)).toBe(false);
     expect(canManageStories(moderator, ctx)).toBe(false);
+  });
+});
+
+describe('reactions', () => {
+  it('are open to everyone in the room, observers included', () => {
+    // Watching a vote and having an opinion about it are not the same thing.
+    expect(
+      canSendReaction(developer, session({ participantRole: ParticipantRole.VOTER })),
+    ).toBe(true);
+    expect(
+      canSendReaction(observer, session({ participantRole: ParticipantRole.OBSERVER })),
+    ).toBe(true);
+    expect(canSendReaction(moderator, session())).toBe(true);
+  });
+
+  it('do not wait for the session to start', () => {
+    // People gather in the room before the first story, and that wait is
+    // exactly when a wave is worth something. Unlike a vote, an emoji
+    // changes nothing a DRAFT session is protecting.
+    const draft = session({
+      status: SessionStatus.DRAFT,
+      participantRole: ParticipantRole.VOTER,
+    });
+    expect(canSendReaction(developer, draft)).toBe(true);
+    expect(canVote(developer, draft)).toBe(false);
+  });
+
+  it('stop once the session is over', () => {
+    // Nothing streams to a finished or abandoned room, so a reaction thrown
+    // at one reaches nobody at all.
+    for (const status of [SessionStatus.COMPLETED, SessionStatus.CANCELLED]) {
+      const ctx = session({ status, participantRole: ParticipantRole.VOTER });
+      expect(canSendReaction(developer, ctx)).toBe(false);
+    }
+  });
+
+  it('are refused to an administrator who is not in the room', () => {
+    // Administering the instance does not put you at the table, and a
+    // reaction carries a name.
+    expect(canSendReaction(admin, session())).toBe(false);
+    expect(canSendReaction(outsider, session())).toBe(false);
   });
 });
 

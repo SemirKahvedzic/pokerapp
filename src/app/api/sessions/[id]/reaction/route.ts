@@ -26,6 +26,12 @@ export const POST = route({
     emoji: z.string().refine(isReactionEmoji, 'Not one of the offered reactions'),
     /** Null aims it at the whole table rather than at one person. */
     toUserId: z.cuid().nullable().default(null),
+    /**
+     * The sender's own id for this reaction, so the copy they already have on
+     * screen and the one coming back over the stream are recognisably the
+     * same. Optional: a caller that does not care gets one from the server.
+     */
+    id: z.uuid().optional(),
   }),
   rateLimit: { name: 'session:reaction', rule: RATE_LIMITS.reaction },
   handler: async ({ actor, params, body }) => {

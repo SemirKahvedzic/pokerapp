@@ -8,6 +8,7 @@ import type { AnySessionEvent, Reaction } from '@/lib/realtime/events';
 import { HEARTBEAT_INTERVAL_MS } from '@/lib/realtime/presence';
 import { applyEvent } from '@/lib/session/apply-event';
 import type { SessionSnapshotDto } from '@/lib/session/dto';
+import { pileUp, type PiledReaction } from '@/lib/session/reaction-pile';
 
 /**
  * The room's live connection.
@@ -30,12 +31,11 @@ const FAILURES_BEFORE_BACKOFF = 3;
 const MAX_BACKOFF_MS = 30_000;
 
 /**
- * How long a reaction stays on screen, and how many can be at once.
+ * How long a reaction stays on screen.
  *
  * Reactions arrive on the stream but are not events: they carry no `seq`, are
  * never replayed, and hold no state worth keeping. So they live here in local
- * state with a timer, and the cap means a room that discovers the tray cannot
- * bury the cards under emoji.
+ * state with a timer, and `pileUp` keeps that state in order.
  *
  * The lifetime outlasts the animation rather than the other way round: the
  * emoji flies across the table, sits on the person it was aimed at for three
@@ -43,10 +43,6 @@ const MAX_BACKOFF_MS = 30_000;
  * screen mid-flight.
  */
 const REACTION_LIFETIME_MS = 6000;
-const MAX_LIVE_REACTIONS = 12;
-
-/** How many distinct places there are around one avatar. */
-const PILE_SLOTS = 8;
 
 export function sessionQueryKey(sessionId: string): readonly unknown[] {
   return ['session', sessionId];
@@ -59,17 +55,20 @@ function readSnapshot(
   return queryClient.getQueryData<SessionSnapshotDto>(sessionQueryKey(sessionId));
 }
 
+/** Re-exported under the name the room's components already use. */
+export type LiveReaction = PiledReaction;
+
 /**
- * A reaction on screen, with the place in the pile it was given on arrival.
+ * Throwing one reaction, as the layouts see it.
  *
- * The slot is assigned once, when the reaction turns up, and never
- * recalculated. Deriving it from the position in this array instead would look
- * identical until the first one expired - at which point every emoji still on
- * screen would jump one place along.
+ * They are handed this rather than a session id: sending has to go through
+ * the hook that owns the on-screen reactions, or the sender's own emoji could
+ * not appear before the server had answered.
  */
-export interface LiveReaction extends Reaction {
-  readonly slot: number;
-}
+export type SendReaction = (input: {
+  emoji: string;
+  toUserId: string | null;
+}) => Promise<void>;
 
 export interface UseSessionStreamResult {
   snapshot: SessionSnapshotDto | undefined;
@@ -79,6 +78,11 @@ export interface UseSessionStreamResult {
   refresh: () => Promise<void>;
   /** The reactions still on screen, oldest first. */
   reactions: readonly LiveReaction[];
+  /**
+   * Throw one. Resolves when the server has taken it; rejects if it would not,
+   * having already taken the emoji back off the screen.
+   */
+  sendReaction: SendReaction;
 }
 
 export function useSessionStream(sessionId: string): UseSessionStreamResult {
@@ -96,6 +100,80 @@ export function useSessionStream(sessionId: string): UseSessionStreamResult {
 
   const lastSeqRef = useRef(0);
   const resyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+
+  /*
+   * Set on the way in as well as cleared on the way out. React runs effects
+   * twice in development, and an effect that only cleared the flag left it
+   * false for the rest of the room's life - after which no reaction ever
+   * expired and the emoji piled up until the page was reloaded.
+   */
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  /**
+   * Put a reaction on screen, and take it off again when its time is up.
+   *
+   * Shared by the two ways one arrives: from the stream, and from this
+   * browser the moment somebody clicks. The `id` is what makes that safe -
+   * the sender's own reaction comes back over the stream a few hundred
+   * milliseconds later, and matching on the id means it lands once rather
+   * than twice.
+   */
+  const showReaction = useCallback((reaction: Reaction) => {
+    setReactions((current) => pileUp(current, reaction));
+
+    window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      setReactions((current) => current.filter((entry) => entry.id !== reaction.id));
+    }, REACTION_LIFETIME_MS);
+  }, []);
+
+  /**
+   * Send a reaction, and show it here first.
+   *
+   * The round trip is a POST, a NOTIFY and a stream frame - a third of a
+   * second on a local database and closer to a second over a pooled one in
+   * another region. Waiting for it means the person who threw the emoji is
+   * the last to see it, which reads as a laggy app rather than a thrown
+   * emoji, so their own copy goes up immediately and the echo is discarded.
+   *
+   * The id is minted here for that reason: the server uses the one we send,
+   * so the frame that comes back is recognisably the same reaction. A failed
+   * send withdraws it, because an emoji nobody else can see is a lie.
+   */
+  const sendReaction = useCallback(
+    async (input: { emoji: string; toUserId: string | null }) => {
+      const id = crypto.randomUUID();
+      const snapshot = readSnapshot(queryClient, sessionId);
+      const me = snapshot?.viewer.userId;
+
+      if (me) {
+        showReaction({
+          id,
+          emoji: input.emoji,
+          fromUserId: me,
+          fromName:
+            snapshot?.participants.find((entry) => entry.user.id === me)?.user.name ??
+            'You',
+          toUserId: input.toUserId,
+          sentAt: new Date().toISOString(),
+        });
+      }
+
+      try {
+        await api.post(`/api/sessions/${sessionId}/reaction`, { ...input, id });
+      } catch (error) {
+        setReactions((current) => current.filter((entry) => entry.id !== id));
+        throw error;
+      }
+    },
+    [queryClient, sessionId, showReaction],
+  );
 
   const refresh = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: sessionQueryKey(sessionId) });
@@ -174,24 +252,7 @@ export function useSessionStream(sessionId: string): UseSessionStreamResult {
         return;
       }
 
-      setReactions((current) => {
-        /*
-         * Five people throwing the same emoji at one person should read as five
-         * of them piled around that avatar, not as one emoji with four hidden
-         * underneath it. The slot is the count already aimed there.
-         */
-        const aimedThere = current.filter(
-          (entry) => entry.toUserId === reaction.toUserId,
-        ).length;
-
-        const live: LiveReaction = { ...reaction, slot: aimedThere % PILE_SLOTS };
-        return [...current, live].slice(-MAX_LIVE_REACTIONS);
-      });
-
-      window.setTimeout(() => {
-        if (disposed) return;
-        setReactions((current) => current.filter((entry) => entry.id !== reaction.id));
-      }, REACTION_LIFETIME_MS);
+      showReaction(reaction);
     };
 
     const open = () => {
@@ -257,7 +318,7 @@ export function useSessionStream(sessionId: string): UseSessionStreamResult {
       if (resyncTimerRef.current) clearTimeout(resyncTimerRef.current);
       source?.close();
     };
-  }, [sessionId, queryClient, scheduleResync]);
+  }, [sessionId, queryClient, scheduleResync, showReaction]);
 
   // Presence heartbeat. Runs independently of the stream so that presence
   // stays accurate even while the stream is mid-reconnect.
@@ -282,6 +343,7 @@ export function useSessionStream(sessionId: string): UseSessionStreamResult {
     error: query.error,
     refresh,
     reactions,
+    sendReaction,
   };
 }
 

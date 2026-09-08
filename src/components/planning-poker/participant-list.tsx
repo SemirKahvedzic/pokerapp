@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { UserAvatar } from '@/components/ui/avatar';
-import type { LiveReaction } from '@/hooks/use-session-stream';
+import type { LiveReaction, SendReaction } from '@/hooks/use-session-stream';
 import type { ParticipantDto, PresenceStatus } from '@/lib/session/dto';
 import { cn } from '@/lib/utils';
 
@@ -59,7 +59,7 @@ export interface ParticipantListProps {
    */
   reactions?: readonly LiveReaction[];
   /** Needed to send one; without it the list is read-only. */
-  sessionId?: string;
+  onSendReaction?: SendReaction;
 }
 
 export function ParticipantList({
@@ -68,7 +68,7 @@ export function ParticipantList({
   revealed,
   currentUserId,
   reactions,
-  sessionId,
+  onSendReaction,
 }: ParticipantListProps) {
   const voters = participants.filter((p) => p.role !== 'OBSERVER');
   const observers = participants.filter((p) => p.role === 'OBSERVER');
@@ -87,7 +87,7 @@ export function ParticipantList({
               revealed={revealed}
               value={revealedValues?.get(participant.user.id) ?? null}
               isSelf={participant.user.id === currentUserId}
-              sessionId={sessionId}
+              onSendReaction={onSendReaction}
               reactions={reactions?.filter(
                 (reaction) => reaction.toUserId === participant.user.id,
               )}
@@ -109,7 +109,7 @@ export function ParticipantList({
                 revealed={revealed}
                 value={null}
                 isSelf={participant.user.id === currentUserId}
-                sessionId={sessionId}
+                onSendReaction={onSendReaction}
                 reactions={reactions?.filter(
                   (reaction) => reaction.toUserId === participant.user.id,
                 )}
@@ -127,14 +127,14 @@ function ParticipantRow({
   revealed,
   value,
   isSelf,
-  sessionId,
+  onSendReaction,
   reactions,
 }: {
   participant: ParticipantDto;
   revealed: boolean;
   value: string | null;
   isSelf: boolean;
-  sessionId?: string;
+  onSendReaction?: SendReaction;
   reactions?: readonly LiveReaction[];
 }) {
   const isObserver = participant.role === 'OBSERVER';
@@ -151,13 +151,12 @@ function ParticipantRow({
         {/*
           The avatar is the target as well as the picture: clicking somebody is
           how you aim an emoji at them, which needs no extra affordance and no
-          extra row. Reactions are unavailable without a session id, so the
-          avatar is then exactly what it was before.
+          extra row. Reactions are unavailable without a way to send one, so
+          the avatar is then exactly what it was before.
         */}
-        {sessionId ? (
+        {onSendReaction ? (
           <ReactionTray
-            sessionId={sessionId}
-            toUserId={participant.user.id}
+            onSend={(emoji) => onSendReaction({ emoji, toUserId: participant.user.id })}
             toName={participant.user.name}
           >
             <button

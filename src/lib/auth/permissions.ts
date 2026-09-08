@@ -130,14 +130,6 @@ export function canCompleteSession(actor: Actor, ctx: SessionAuthContext): boole
 }
 
 /**
- * Write the session's agreed estimates back to the tracker.
- *
- * The only moderator power with no liveness requirement, because this one
- * outlives the room: the push runs as the session closes, and a retry from
- * the summary page can come days later. Still the moderator's alone - a push
- * writes into Jira through their connection, under their name.
- */
-/**
  * Throw an emoji across the table.
  *
  * Anyone at the table, including observers - watching a vote and having an
@@ -145,14 +137,30 @@ export function canCompleteSession(actor: Actor, ctx: SessionAuthContext): boole
  * being able to administer the instance does not put you in the room, and a
  * reaction carries a name.
  *
- * Only while the session is live. Waving at a finished session would be
- * shouting into an empty room, and nobody is there to see it.
+ * Unlike voting and moderation this does not wait for the session to start.
+ * People gather in the room before the first story - that wait is exactly
+ * when a wave is worth something, and an emoji changes no state that a
+ * DRAFT session is protecting.
+ *
+ * It does stop once the session is over. A reaction is delivered to whoever
+ * is connected and to nobody else, so throwing one at a finished or abandoned
+ * room is shouting into an empty room.
  */
 export function canSendReaction(actor: Actor, ctx: SessionAuthContext): boolean {
-  if (!isSessionLive(ctx.status)) return false;
+  if (ctx.status === SessionStatus.COMPLETED || ctx.status === SessionStatus.CANCELLED) {
+    return false;
+  }
   return ctx.participantRole !== null || ctx.createdById === actor.id;
 }
 
+/**
+ * Write the session's agreed estimates back to the tracker.
+ *
+ * The only moderator power with no liveness requirement, because this one
+ * outlives the room: the push runs as the session closes, and a retry from
+ * the summary page can come days later. Still the moderator's alone - a push
+ * writes into Jira through their connection, under their name.
+ */
 export function canPushEstimates(actor: Actor, ctx: SessionAuthContext): boolean {
   return isSessionModerator(actor, ctx);
 }

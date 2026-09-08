@@ -56,7 +56,8 @@ import { VotePanel } from './vote-panel';
 
 export function SessionRoom({ sessionId }: { sessionId: string }) {
   const router = useRouter();
-  const { snapshot, status, isLoading, error, reactions } = useSessionStream(sessionId);
+  const { snapshot, status, isLoading, error, reactions, sendReaction } =
+    useSessionStream(sessionId);
   const actions = useSessionActions(sessionId, {
     pushEstimatesOnComplete: snapshot?.settings.pushEstimates ?? false,
   });
@@ -148,14 +149,21 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
           revealedValues={revealedValues}
           {...(snapshot.reactionsEnabled
             ? {
-                sessionId,
+                onSendReaction: sendReaction,
                 /*
                  * The tray goes wherever there is an avatar, but a reaction is
                  * drawn once. At the round table the seat is where it lands,
                  * and this list is on screen at the same time - passing the
                  * reactions here as well showed every emoji twice.
+                 *
+                 * Only while that table is actually up, though. Before the
+                 * session starts there is no story and so no table, and
+                 * reactions are allowed then - withholding them here would
+                 * have thrown those emoji at nothing at all.
                  */
-                ...(snapshot.settings.view === 'TABLE' ? {} : { reactions }),
+                ...(snapshot.settings.view === 'TABLE' && currentStory
+                  ? {}
+                  : { reactions }),
               }
             : {})}
           revealed={revealed}
@@ -339,7 +347,7 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
             snapshot.settings.view === 'TABLE' ? (
               <SessionTable
                 snapshot={snapshot}
-                sessionId={sessionId}
+                {...(snapshot.reactionsEnabled ? { onSendReaction: sendReaction } : {})}
                 reactions={reactions}
               />
             ) : (

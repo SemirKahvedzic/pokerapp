@@ -561,7 +561,7 @@ export async function updateTimer(
 export async function sendReaction(
   actor: AuthenticatedActor,
   sessionId: string,
-  input: { emoji: string; toUserId: string | null },
+  input: { emoji: string; toUserId: string | null; id?: string },
 ): Promise<void> {
   if (!reactionsSupported()) {
     throw new ConflictError(
@@ -585,7 +585,9 @@ export async function sendReaction(
   await publishReaction(prisma, {
     sessionId,
     reaction: {
-      id: randomUUID(),
+      // The sender's id when they supplied one - it is theirs to choose,
+      // because the only thing it identifies is one animation on a screen.
+      id: input.id ?? randomUUID(),
       emoji: input.emoji,
       fromUserId: actor.id,
       fromName: actor.name,

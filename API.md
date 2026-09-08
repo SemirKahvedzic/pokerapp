@@ -62,24 +62,24 @@ Sign-in uses the Auth.js `password` provider, or `guest` with
 
 ## Sessions
 
-| Method   | Path                          | Notes                                                                                                                                       |
-| -------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/api/sessions`               | `?status&teamId&search&page&pageSize&scope`. `scope=mine` (default) is what you created or joined; `scope=all` is every session, admin only |
-| `POST`   | `/api/sessions`               | Create. `201` with a snapshot                                                                                                               |
-| `GET`    | `/api/sessions/:id`           | The snapshot                                                                                                                                |
-| `PATCH`  | `/api/sessions/:id`           | Settings. `409` if the scale is changed mid-round                                                                                           |
-| `DELETE` | `/api/sessions/:id`           | Creator or admin. `204`                                                                                                                     |
-| `GET`    | `/api/sessions/by-code/:code` | **Public.** Just enough for the join screen                                                                                                 |
-| `POST`   | `/api/sessions/:id/join`      | `{role?, password?}`                                                                                                                        |
-| `POST`   | `/api/sessions/:id/leave`     | `204`                                                                                                                                       |
-| `POST`   | `/api/sessions/:id/heartbeat` | Presence ping, every 10 s                                                                                                                   |
-| `POST`   | `/api/sessions/:id/reaction`  | `{emoji, toUserId?}` → 204. Ephemeral: handed to whoever is connected and never stored. 409 where the deployment cannot deliver them        |
-| `POST`   | `/api/sessions/:id/start`     | Moderator. `DRAFT → ACTIVE`                                                                                                                 |
-| `POST`   | `/api/sessions/:id/complete`  | Moderator. Computes and freezes the result                                                                                                  |
-| `POST`   | `/api/sessions/:id/timer`     | `{action: start\|pause\|reset}`                                                                                                             |
-| `GET`    | `/api/sessions/:id/summary`   | The summary                                                                                                                                 |
-| `GET`    | `/api/sessions/:id/export`    | `?format=csv\|pdf`. Returns a file                                                                                                          |
-| `GET`    | `/api/sessions/:id/stream`    | **SSE.** `?since=<seq>`; see [REALTIME.md](./REALTIME.md)                                                                                   |
+| Method   | Path                          | Notes                                                                                                                                                                                                                                    |
+| -------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/sessions`               | `?status&teamId&search&page&pageSize&scope`. `scope=mine` (default) is what you created or joined; `scope=all` is every session, admin only                                                                                              |
+| `POST`   | `/api/sessions`               | Create. `201` with a snapshot                                                                                                                                                                                                            |
+| `GET`    | `/api/sessions/:id`           | The snapshot                                                                                                                                                                                                                             |
+| `PATCH`  | `/api/sessions/:id`           | Settings. `409` if the scale is changed mid-round                                                                                                                                                                                        |
+| `DELETE` | `/api/sessions/:id`           | Creator or admin. `204`                                                                                                                                                                                                                  |
+| `GET`    | `/api/sessions/by-code/:code` | **Public.** Just enough for the join screen                                                                                                                                                                                              |
+| `POST`   | `/api/sessions/:id/join`      | `{role?, password?}`                                                                                                                                                                                                                     |
+| `POST`   | `/api/sessions/:id/leave`     | `204`                                                                                                                                                                                                                                    |
+| `POST`   | `/api/sessions/:id/heartbeat` | Presence ping, every 10 s                                                                                                                                                                                                                |
+| `POST`   | `/api/sessions/:id/reaction`  | `{emoji, toUserId?, id?}` → 204. Ephemeral: handed to whoever is connected and never stored. `id` is the sender's own uuid for it, echoed back so their optimistic copy is not drawn twice. 409 where the deployment cannot deliver them |
+| `POST`   | `/api/sessions/:id/start`     | Moderator. `DRAFT → ACTIVE`                                                                                                                                                                                                              |
+| `POST`   | `/api/sessions/:id/complete`  | Moderator. Computes and freezes the result                                                                                                                                                                                               |
+| `POST`   | `/api/sessions/:id/timer`     | `{action: start\|pause\|reset}`                                                                                                                                                                                                          |
+| `GET`    | `/api/sessions/:id/summary`   | The summary                                                                                                                                                                                                                              |
+| `GET`    | `/api/sessions/:id/export`    | `?format=csv\|pdf`. Returns a file                                                                                                                                                                                                       |
+| `GET`    | `/api/sessions/:id/stream`    | **SSE.** `?since=<seq>`; see [REALTIME.md](./REALTIME.md)                                                                                                                                                                                |
 
 ### `POST /api/sessions`
 

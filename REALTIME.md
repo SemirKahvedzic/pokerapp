@@ -101,6 +101,15 @@ Three consequences, all deliberate:
   instead of sanitising free text: free text delivered to everybody’s screen
   is a graffiti wall, not a reaction.
 
+The sender does not wait for any of that. `sendReaction` mints a uuid, draws
+the emoji locally and only then posts it; the server uses the id it was given,
+so the frame that comes back carries the same one and `pileUp` recognises it
+as a reaction already on screen rather than a second one. A failed post takes
+the emoji back off. Everyone else still sees it at the speed of the stream -
+tens of milliseconds against a local database, a few hundred against a managed
+one in another region - but the person who threw it sees it immediately, which
+is the only latency they can feel.
+
 ## Sequence numbers
 
 `seq` is allocated inside the mutation's transaction with:

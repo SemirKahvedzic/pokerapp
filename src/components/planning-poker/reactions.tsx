@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toaster';
-import { ApiError, api } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import type { LiveReaction } from '@/hooks/use-session-stream';
 import { REACTIONS } from '@/lib/realtime/events';
 import { cn } from '@/lib/utils';
@@ -24,25 +24,21 @@ import { cn } from '@/lib/utils';
  */
 
 export interface ReactionTrayProps {
-  sessionId: string;
-  /** Who it is aimed at, or null for the whole table. */
-  toUserId: string | null;
+  /**
+   * Throws one. Shows it here before the server has confirmed it, so the
+   * tray has nothing to wait for and nothing to disable.
+   */
+  onSend: (emoji: string) => Promise<void>;
   /** The name shown in the tray's heading, for a targeted reaction. */
   toName?: string;
   children: React.ReactNode;
 }
 
-export function ReactionTray({
-  sessionId,
-  toUserId,
-  toName,
-  children,
-}: ReactionTrayProps) {
+export function ReactionTray({ onSend, toName, children }: ReactionTrayProps) {
   const [open, setOpen] = React.useState(false);
 
   const send = useMutation({
-    mutationFn: (emoji: string) =>
-      api.post(`/api/sessions/${sessionId}/reaction`, { emoji, toUserId }),
+    mutationFn: (emoji: string) => onSend(emoji),
     onError: (error: unknown) => {
       // A 409 means this deployment cannot deliver reactions at all, which the
       // room already knows - so anything reaching here is worth a word.
@@ -66,7 +62,13 @@ export function ReactionTray({
               type="button"
               title={reaction.label}
               aria-label={reaction.label}
-              disabled={send.isPending}
+              /*
+               * Deliberately never disabled while a send is in flight. The
+               * request takes a few hundred milliseconds, and disabling the
+               * buttons for that long meant reopening the tray to throw a
+               * second emoji found every button dead - the delay people
+               * complained about was this, not the emoji.
+               */
               onClick={() => {
                 send.mutate(reaction.emoji);
                 setOpen(false);
@@ -74,7 +76,6 @@ export function ReactionTray({
               className={cn(
                 'flex size-9 items-center justify-center rounded-md text-lg',
                 'transition-colors hover:bg-muted focus-visible:bg-muted',
-                'disabled:opacity-50',
               )}
             >
               {reaction.emoji}
@@ -195,10 +196,23 @@ export interface ReactionBurstProps {
 }
 
 /**
- * The emoji people threw, stacked where they landed.
+ * How much of the table's cluster to use in a list row.
  *
- * `pointer-events-none` throughout: a reaction floating over a card must never
- * take the click meant for the card underneath it.
+ * The same shape, tightened: the offsets were measured against a seat with a
+ * table's worth of space around it, and a row in the sidebar is 44 pixels
+ * tall.
+ */
+const LIST_PILE_SCALE = 0.7;
+
+/**
+ * The emoji people threw, stacked on the person they were thrown at.
+ *
+ * Anchored on the avatar rather than above it. In a vertical list "above" is
+ * somebody else's row - the emoji looked like it had landed on the person
+ * sitting one line up, which for a 💩 is worse than a cosmetic problem.
+ *
+ * `pointer-events-none` throughout: a reaction floating over a row must never
+ * take the click meant for what is underneath it.
  */
 export function ReactionBurst({ reactions, className }: ReactionBurstProps) {
   if (reactions.length === 0) return null;
@@ -206,22 +220,17 @@ export function ReactionBurst({ reactions, className }: ReactionBurstProps) {
   return (
     <span
       aria-live="polite"
-      className={cn(
-        // Starts clear of the card in front of the seat rather than on top of
-        // it: two things fading over each other read as neither.
-        'pointer-events-none absolute -top-7 left-1/2 z-20 -translate-x-1/2',
-        className,
-      )}
+      className={cn('pointer-events-none absolute top-1/2 left-1/2 z-20', className)}
     >
       {reactions.map((reaction) => (
         <span
           key={reaction.id}
-          className="reaction-float absolute bottom-0 left-0 -translate-x-1/2 text-2xl select-none"
+          className="reaction-float absolute bottom-0 left-0 -translate-x-1/2 text-xl select-none"
           style={{
             // The same cluster the table uses, so a pile-up looks like a
             // pile-up in either layout.
-            marginLeft: `${pileOffset(reaction.slot).dx}px`,
-            marginBottom: `${-pileOffset(reaction.slot).dy}px`,
+            marginLeft: `${pileOffset(reaction.slot).dx * LIST_PILE_SCALE}px`,
+            marginBottom: `${-pileOffset(reaction.slot).dy * LIST_PILE_SCALE}px`,
           }}
         >
           {reaction.emoji}

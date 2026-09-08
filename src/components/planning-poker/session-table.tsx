@@ -5,7 +5,7 @@ import * as React from 'react';
 
 import { UserAvatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import type { LiveReaction } from '@/hooks/use-session-stream';
+import type { LiveReaction, SendReaction } from '@/hooks/use-session-stream';
 import type { SessionSnapshotDto } from '@/lib/session/dto';
 import { seatAngles, seatsAround } from '@/lib/session/seating';
 import { ESTIMATION_PHASES } from '@/lib/session/state-machine';
@@ -32,7 +32,8 @@ import { ReactionFlight, ReactionTray, type SeatPoint } from './reactions';
 
 export interface SessionTableProps {
   snapshot: SessionSnapshotDto;
-  sessionId: string;
+  /** Absent when this deployment cannot deliver reactions. */
+  onSendReaction?: SendReaction;
   /** Reactions currently on screen, aimed at anyone. */
   reactions?: readonly LiveReaction[];
 }
@@ -70,7 +71,7 @@ const CROWDED_CARD_SCALE = 0.78;
 /** Past this many people, each seat needs less room to stay clear of the next. */
 const CROWDED_FROM = 9;
 
-export function SessionTable({ snapshot, sessionId, reactions }: SessionTableProps) {
+export function SessionTable({ snapshot, onSendReaction, reactions }: SessionTableProps) {
   const { participants, currentRound, phase, settings } = snapshot;
 
   const revealed =
@@ -263,10 +264,11 @@ export function SessionTable({ snapshot, sessionId, reactions }: SessionTablePro
                       avatar is the target as well as the picture, so there is
                       no extra button to find and nothing to explain.
                     */}
-                    {snapshot.reactionsEnabled ? (
+                    {onSendReaction ? (
                       <ReactionTray
-                        sessionId={sessionId}
-                        toUserId={participant.user.id}
+                        onSend={(emoji) =>
+                          onSendReaction({ emoji, toUserId: participant.user.id })
+                        }
                         toName={participant.user.name}
                       >
                         <button
