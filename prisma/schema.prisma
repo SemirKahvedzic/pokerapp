@@ -278,6 +278,10 @@ model PlanningSession {
   anonymousVoting Boolean @default(false)
   allowGuests     Boolean @default(true)
   isDemo          Boolean @default(false)
+  /// Write agreed estimates back to the tracker when the session finishes.
+  /// Off by default: a team that estimates here but curates its backlog by
+  /// hand should never get a surprise write into Jira.
+  pushEstimates   Boolean @default(false)
 
   // Timer
   timerMode          TimerMode @default(COUNT_UP)
@@ -313,13 +317,13 @@ model PlanningSession {
 }
 
 model SessionParticipant {
-  id        String          @id @default(cuid())
-  sessionId String
-  userId    String
-  role      ParticipantRole @default(VOTER)
-  joinedAt  DateTime        @default(now())
+  id         String          @id @default(cuid())
+  sessionId  String
+  userId     String
+  role       ParticipantRole @default(VOTER)
+  joinedAt   DateTime        @default(now())
   /// Refreshed by the client heartbeat; presence is derived from its age.
-  lastSeenAt DateTime       @default(now())
+  lastSeenAt DateTime        @default(now())
   leftAt     DateTime?
 
   session PlanningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -353,6 +357,11 @@ model Story {
   externalKey      String?
   externalUrl      String?
   externalProvider IntegrationProvider?
+  /// The connection this story was imported through, so the estimate can go
+  /// back the way it came. Null for a story typed in by hand, and set null
+  /// rather than cascading if that connection is later disconnected - losing
+  /// the tracker link must not lose the story.
+  integrationId    String?
 
   // Outcome
   finalEstimate        String?
@@ -367,12 +376,14 @@ model Story {
   updatedAt DateTime @updatedAt
 
   session          PlanningSession  @relation("SessionStories", fields: [sessionId], references: [id], onDelete: Cascade)
+  integration      Integration?     @relation("StoryIntegration", fields: [integrationId], references: [id], onDelete: SetNull)
   assignee         User?            @relation("StoryAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   finalizedBy      User?            @relation("StoryFinalizedBy", fields: [finalizedById], references: [id], onDelete: SetNull)
   rounds           VoteRound[]
   currentOfSession PlanningSession? @relation("CurrentStory")
 
   @@unique([sessionId, externalKey])
+  @@index([integrationId])
   @@index([sessionId, position])
   @@index([sessionId, status])
   @@map("stories")
@@ -410,11 +421,11 @@ model VoteRound {
 }
 
 model Vote {
-  id      String @id @default(cuid())
-  roundId String
-  userId  String
+  id           String @id @default(cuid())
+  roundId      String
+  userId       String
   /// The raw card face, e.g. "5", "XL", "?" or "infinity".
-  value   String
+  value        String
   /// Numeric projection used for statistics. Null for non-numeric cards
   /// ("?", "infinity", t-shirt sizes), which are excluded from averages.
   numericValue Float?
@@ -489,8 +500,8 @@ model Integration {
   ownerId  String?
   name     String
 
-  baseUrl      String
-  accountEmail String
+  baseUrl           String
+  accountEmail      String
   /// AES-256-GCM ciphertext. The plaintext API token never leaves the server
   /// and is never returned by any endpoint.
   encryptedToken    String
@@ -501,8 +512,9 @@ model Integration {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  team  Team? @relation("IntegrationTeam", fields: [teamId], references: [id], onDelete: Cascade)
-  owner User? @relation("IntegrationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  team    Team?   @relation("IntegrationTeam", fields: [teamId], references: [id], onDelete: Cascade)
+  owner   User?   @relation("IntegrationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  stories Story[] @relation("StoryIntegration")
 
   @@index([provider, isActive])
   @@index([teamId])

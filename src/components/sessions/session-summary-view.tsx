@@ -1,5 +1,6 @@
 'use client';
 
+import { useMutation } from '@tanstack/react-query';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -8,8 +9,10 @@ import {
   Download,
   FileText,
   SkipForward,
+  Upload,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import * as React from 'react';
 
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -25,12 +28,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toaster';
+import { ApiError, api } from '@/lib/api/client';
 import {
   formatDate,
   formatDurationMinutes,
   formatNumber,
   formatPercent,
 } from '@/lib/format';
+import type { EstimatePushReport } from '@/lib/services/integration.service';
 import type { SessionSummaryDto } from '@/lib/session/dto';
 
 /**
@@ -40,6 +45,52 @@ import type { SessionSummaryDto } from '@/lib/session/dto';
  * download natively, and the endpoint sets the filename.
  */
 export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) {
+  const router = useRouter();
+
+  /**
+   * The retry for anything the session could not write when it closed - a Jira
+   * that was down, a token that had expired, or a story estimated before the
+   * tracker was connected at all. Idempotent, so pressing it twice is safe:
+   * anything already in the tracker comes back as skipped.
+   */
+  const push = useMutation({
+    mutationFn: () =>
+      api.post<EstimatePushReport>(`/api/sessions/${summary.session.id}/push-estimates`),
+    onSuccess: (report) => {
+      // The server component holds the per-story state, so it has to re-render
+      // for the badges to change.
+      router.refresh();
+
+      if (report.pushed === 0 && report.failed === 0) {
+        toast.info('Nothing left to write', {
+          description: 'Every linked story already carries its estimate in the tracker.',
+        });
+        return;
+      }
+      if (report.failed === 0) {
+        toast.success(
+          `${report.pushed} estimate${report.pushed === 1 ? '' : 's'} written to the tracker`,
+        );
+        return;
+      }
+      toast.error(`${report.failed} could not be written`, {
+        description:
+          report.stories.find((story) => story.state === 'failed')?.reason ??
+          'The tracker rejected the write.',
+      });
+    },
+    onError: (error: unknown) => {
+      toast.error(
+        error instanceof ApiError ? error.message : 'The tracker could not be reached.',
+      );
+    },
+  });
+
+  /** Only stories that came from a tracker can go back to one. */
+  const linked = summary.stories.filter((story) => story.externalKey !== null);
+  const outstanding = linked.filter(
+    (story) => !story.inTracker && story.finalEstimate !== null,
+  );
   const copySummary = async () => {
     const lines = [
       `${summary.session.name}`,
@@ -137,6 +188,17 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>Results</CardTitle>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              {summary.canPushEstimates && outstanding.length > 0 ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  loading={push.isPending}
+                  onClick={() => push.mutate()}
+                >
+                  <Upload />
+                  Write {outstanding.length} to tracker
+                </Button>
+              ) : null}
               <Button variant="outline" size="sm" onClick={() => void copySummary()}>
                 <Copy />
                 Copy summary
@@ -171,6 +233,8 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
                 <TableHead className="text-right">Final estimate</TableHead>
                 <TableHead>Votes</TableHead>
                 <TableHead>Consensus</TableHead>
+                {/* Only worth a column when something here came from a tracker. */}
+                {linked.length > 0 ? <TableHead>Tracker</TableHead> : null}
                 <TableHead className="text-right">Duration</TableHead>
               </TableRow>
             </TableHeader>
@@ -240,6 +304,21 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
                       <span className="text-xs text-muted-foreground">–</span>
                     )}
                   </TableCell>
+                  {linked.length > 0 ? (
+                    <TableCell>
+                      {story.externalKey === null ? (
+                        <span className="text-xs text-muted-foreground">–</span>
+                      ) : story.inTracker ? (
+                        <Badge variant="success">In tracker</Badge>
+                      ) : story.finalEstimate === null ? (
+                        <span className="text-xs text-muted-foreground">
+                          Nothing to write
+                        </span>
+                      ) : (
+                        <Badge variant="warning">Not written</Badge>
+                      )}
+                    </TableCell>
+                  ) : null}
                   <TableCell className="text-right text-sm text-muted-foreground tabular">
                     {formatDurationMinutes(story.durationMs)}
                   </TableCell>

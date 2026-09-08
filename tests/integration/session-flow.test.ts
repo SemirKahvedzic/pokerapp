@@ -57,6 +57,7 @@ async function setupSession(
     allowObservers: true,
     anonymousVoting: overrides.anonymous ?? false,
     allowGuests: true,
+    pushEstimates: false,
     timerMode: 'COUNT_UP',
     perStorySeconds: null,
   });

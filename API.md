@@ -188,15 +188,35 @@ both of which already accept an admin.
 
 Generic across trackers; Jira is the current implementation.
 
-| Method   | Path                             | Notes                                                                                                                     |
-| -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/api/integrations`              | Connected trackers. Tokens are masked                                                                                     |
-| `POST`   | `/api/integrations`              | `{provider, name, baseUrl, accountEmail, apiToken, teamId}`. Credentials are verified before being stored, then encrypted |
-| `DELETE` | `/api/integrations/:id`          | Lead or admin                                                                                                             |
-| `GET`    | `/api/integrations/:id/projects` | Projects in the tracker                                                                                                   |
-| `GET`    | `/api/integrations/:id/issues`   | `?projectKey&query&unestimatedOnly&limit`                                                                                 |
-| `POST`   | `/api/sessions/:id/import`       | `{integrationId, issueKeys[]}` → `{imported, skipped}`. Duplicates are skipped, not rejected                              |
-| `POST`   | `/api/stories/:id/push-estimate` | `{integrationId}`. Writes the agreed points back                                                                          |
+| Method   | Path                               | Notes                                                                                                                     |
+| -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/integrations`                | Connected trackers. Tokens are masked                                                                                     |
+| `POST`   | `/api/integrations`                | `{provider, name, baseUrl, accountEmail, apiToken, teamId}`. Credentials are verified before being stored, then encrypted |
+| `DELETE` | `/api/integrations/:id`            | Lead or admin                                                                                                             |
+| `GET`    | `/api/integrations/:id/projects`   | Projects in the tracker                                                                                                   |
+| `GET`    | `/api/integrations/:id/boards`     | `?projectKey`. Boards in a project. Empty for a tracker without the concept                                               |
+| `GET`    | `/api/integrations/:id/sprints`    | `?boardId`. Active and upcoming sprints. Empty for a kanban board                                                         |
+| `GET`    | `/api/integrations/:id/issues`     | `?projectKey&boardId&scope&sprintId&query&unestimatedOnly&limit`                                                          |
+| `POST`   | `/api/sessions/:id/import`         | `{integrationId, issueKeys[]}` → `{imported, skipped}`. Duplicates are skipped, not rejected                              |
+| `POST`   | `/api/sessions/:id/push-estimates` | Moderator. Writes agreed estimates to the tracker → `{pushed, skipped, failed, stories[]}`                                |
+| `POST`   | `/api/stories/:id/push-estimate`   | `{integrationId}`. Writes the agreed points back                                                                          |
+
+> **Writing estimates back.** `push-estimates` answers 200 with a per-story
+> report even when every write failed: the estimates are recorded here either
+> way, and a 5xx would suggest the session had not finished when it had. It is
+> idempotent - a story whose current estimate is already in the tracker comes
+> back as skipped, and one re-voted after a push is written again. Stories with
+> no issue key, or no numeric estimate (a whole T-shirt session), are skipped
+> with a reason. The room calls it once when a session with
+> `settings.pushEstimates` finishes; the summary page offers it as a retry.
+
+> **Boards.** One tracker project often holds a board per team, and
+> `projectKey` alone cannot tell them apart. `boardId` narrows to one board
+> and `scope` to a part of it - `backlog` (issues in no sprint), `sprint`
+> with a `sprintId`, or `board` for everything the board shows. Board-scoped
+> results come back in the tracker's own rank order rather than newest first,
+> because that is the order the team sees in its backlog. `scope` without
+> `boardId`, or `sprint` without `sprintId`, is a 400.
 
 ---
 

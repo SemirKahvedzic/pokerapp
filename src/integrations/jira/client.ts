@@ -4,11 +4,14 @@ import {
   IntegrationError,
   type IssueSearchOptions,
   type IssueTrackerProvider,
+  type TrackerBoard,
   type TrackerCredentials,
   type TrackerIssue,
   type TrackerProject,
+  type TrackerSprint,
 } from '../types';
 import { adfToPlainText, mapJiraPriority, storyPointsFieldOf } from './mapper';
+import { issueRequest } from './query';
 
 /**
  * Jira Cloud REST v3 client.
@@ -32,6 +35,18 @@ interface JiraIssue {
   id: string;
   key: string;
   fields: Record<string, unknown>;
+}
+
+interface JiraBoard {
+  id: number;
+  name: string;
+  type?: string;
+}
+
+interface JiraSprint {
+  id: number;
+  name: string;
+  state?: string;
 }
 
 export class JiraClient implements IssueTrackerProvider {
@@ -85,6 +100,12 @@ export class JiraClient implements IssueTrackerProvider {
     if (response.status === 404) {
       throw new IntegrationError('Jira could not find that project or issue.', 404);
     }
+    // Kept distinguishable from a general failure: asking a kanban board for
+    // its sprints is a 400, and that is an answer rather than an error.
+    if (response.status === 400) {
+      console.error('Jira rejected a request', await safeText(response));
+      throw new IntegrationError('Jira rejected that request.', 400);
+    }
     if (!response.ok) {
       // The upstream body can contain internal detail, so it is logged rather
       // than forwarded.
@@ -114,6 +135,53 @@ export class JiraClient implements IssueTrackerProvider {
     }));
   }
 
+  /**
+   * The boards of a project, or of the whole instance when no key is given.
+   *
+   * Boards live in the Agile API, not REST v3, and this is the only way to
+   * tell one team's slice of a project from another's.
+   */
+  async listBoards(projectKey?: string): Promise<TrackerBoard[]> {
+    const params = new URLSearchParams({ maxResults: '50' });
+    if (projectKey) params.set('projectKeyOrId', projectKey);
+
+    const page = await this.request<{ values: JiraBoard[] }>(
+      `/rest/agile/1.0/board?${params.toString()}`,
+    );
+
+    return page.values.map((board) => ({
+      id: String(board.id),
+      name: board.name,
+      type: board.type ?? 'scrum',
+    }));
+  }
+
+  /**
+   * The sprints worth planning on one board: the current one and what is
+   * queued behind it. Closed sprints are excluded - nobody estimates those.
+   *
+   * A kanban board has no sprints and Jira answers 400 rather than an empty
+   * list, which is a shape, not a failure: the caller gets `[]` and the UI
+   * offers the board and its backlog instead.
+   */
+  async listSprints(boardId: string): Promise<TrackerSprint[]> {
+    try {
+      const page = await this.request<{ values: JiraSprint[] }>(
+        `/rest/agile/1.0/board/${encodeURIComponent(boardId)}/sprint` +
+          '?state=active,future&maxResults=50',
+      );
+
+      return page.values.map((sprint) => ({
+        id: String(sprint.id),
+        name: sprint.name,
+        state: sprint.state === 'active' ? 'active' : 'future',
+      }));
+    } catch (error) {
+      if (error instanceof IntegrationError && error.status === 400) return [];
+      throw error;
+    }
+  }
+
   /** Discover the custom field that holds story points on this instance. */
   private async resolveStoryPointsField(): Promise<string | null> {
     if (this.storyPointsField) return this.storyPointsField;
@@ -126,12 +194,11 @@ export class JiraClient implements IssueTrackerProvider {
 
   async searchIssues(options: IssueSearchOptions): Promise<TrackerIssue[]> {
     const pointsField = await this.resolveStoryPointsField();
-    const jql = buildJql(options, pointsField);
 
-    const body = {
-      jql,
-      maxResults: Math.min(options.limit ?? DEFAULT_LIMIT, 100),
-      fields: [
+    const request = issueRequest(
+      options,
+      pointsField,
+      [
         'summary',
         'description',
         'priority',
@@ -140,11 +207,12 @@ export class JiraClient implements IssueTrackerProvider {
         'status',
         ...(pointsField ? [pointsField] : []),
       ],
-    };
+      Math.min(options.limit ?? DEFAULT_LIMIT, 100),
+    );
 
-    const result = await this.request<{ issues: JiraIssue[] }>('/rest/api/3/search/jql', {
-      method: 'POST',
-      body: JSON.stringify(body),
+    const result = await this.request<{ issues: JiraIssue[] }>(request.path, {
+      method: request.method,
+      ...(request.body ? { body: request.body } : {}),
     });
 
     return result.issues.map((issue) => this.toTrackerIssue(issue, pointsField));
@@ -189,36 +257,6 @@ export class JiraClient implements IssueTrackerProvider {
       body: JSON.stringify({ fields: { [pointsField]: storyPoints } }),
     });
   }
-}
-
-/**
- * Build the JQL for a search.
- *
- * User input is escaped and wrapped rather than concatenated: JQL is a query
- * language, and an unescaped quote in a search box would otherwise change the
- * meaning of the query.
- */
-function buildJql(options: IssueSearchOptions, pointsField: string | null): string {
-  const clauses: string[] = [];
-
-  if (options.projectKey) {
-    clauses.push(`project = "${escapeJql(options.projectKey)}"`);
-  }
-  if (options.query) {
-    clauses.push(`text ~ "${escapeJql(options.query)}"`);
-  }
-  if (options.unestimatedOnly && pointsField) {
-    clauses.push(`"${pointsField}" IS EMPTY`);
-  }
-
-  // Estimating something already shipped is rarely the intent.
-  clauses.push('statusCategory != Done');
-
-  return `${clauses.join(' AND ')} ORDER BY created DESC`;
-}
-
-function escapeJql(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
 async function safeText(response: Response): Promise<string> {

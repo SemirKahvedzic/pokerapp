@@ -129,6 +129,18 @@ export function canCompleteSession(actor: Actor, ctx: SessionAuthContext): boole
   return isSessionLive(ctx.status) && isSessionModerator(actor, ctx);
 }
 
+/**
+ * Write the session's agreed estimates back to the tracker.
+ *
+ * The only moderator power with no liveness requirement, because this one
+ * outlives the room: the push runs as the session closes, and a retry from
+ * the summary page can come days later. Still the moderator's alone - a push
+ * writes into Jira through their connection, under their name.
+ */
+export function canPushEstimates(actor: Actor, ctx: SessionAuthContext): boolean {
+  return isSessionModerator(actor, ctx);
+}
+
 export function canDeleteSession(actor: Actor, ctx: SessionAuthContext): boolean {
   return isAdmin(actor) || ctx.createdById === actor.id;
 }

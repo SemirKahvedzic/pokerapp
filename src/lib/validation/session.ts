@@ -37,6 +37,8 @@ const baseSessionFields = {
   allowObservers: z.boolean().default(true),
   anonymousVoting: z.boolean().default(false),
   allowGuests: z.boolean().default(true),
+  /** Off by default: writing into someone's backlog is opt-in. */
+  pushEstimates: z.boolean().default(false),
   timerMode: z.enum(TimerMode).default(TimerMode.COUNT_UP),
   perStorySeconds: z.number().int().min(15).max(3600).optional().nullable(),
 };
@@ -74,6 +76,7 @@ export const updateSessionSchema = z
     allowObservers: z.boolean().optional(),
     anonymousVoting: z.boolean().optional(),
     allowGuests: z.boolean().optional(),
+    pushEstimates: z.boolean().optional(),
     timerMode: z.enum(TimerMode).optional(),
     perStorySeconds: z.number().int().min(15).max(3600).nullable().optional(),
     /** null clears the password, undefined leaves it untouched. */

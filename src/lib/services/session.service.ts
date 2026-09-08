@@ -117,6 +117,7 @@ export async function createSession(
         allowObservers: input.allowObservers,
         anonymousVoting: input.anonymousVoting,
         allowGuests: input.allowGuests,
+        pushEstimates: input.pushEstimates,
         timerMode: input.timerMode,
         perStorySeconds: input.perStorySeconds ?? null,
         // The creator is a moderator from the outset, so the room is usable
@@ -444,6 +445,9 @@ export async function updateSession(
         ...(input.autoReveal !== undefined ? { autoReveal: input.autoReveal } : {}),
         ...(input.allowObservers !== undefined
           ? { allowObservers: input.allowObservers }
+          : {}),
+        ...(input.pushEstimates !== undefined
+          ? { pushEstimates: input.pushEstimates }
           : {}),
         ...(input.anonymousVoting !== undefined
           ? { anonymousVoting: input.anonymousVoting }

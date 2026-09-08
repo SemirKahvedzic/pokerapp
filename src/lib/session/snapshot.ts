@@ -166,6 +166,7 @@ function toSettings(session: SessionWithRelations): SessionSettingsDto {
     allowObservers: session.allowObservers,
     anonymousVoting: session.anonymousVoting,
     allowGuests: session.allowGuests,
+    pushEstimates: session.pushEstimates,
     // Never expose the hash itself, only whether one is set.
     hasPassword: session.passwordHash !== null,
     timerMode: session.timerMode,

@@ -1,7 +1,7 @@
 import { StoryStatus } from '@/generated/prisma/enums';
 
 import { ForbiddenError, NotFoundError } from '../api/errors';
-import { canExportSession, type Actor } from '../auth/permissions';
+import { canExportSession, canPushEstimates, type Actor } from '../auth/permissions';
 import { prisma } from '../db';
 import { findDecidingRound } from '../estimation/rounds';
 import { hasConsensus } from '../estimation/stats';
@@ -61,6 +61,9 @@ export async function getSessionSummary(
       votes: decidingRound?.votes.map((vote) => vote.value) ?? [],
       consensus: decidingRound ? hasConsensus(decidingRound.votes) : false,
       durationMs: story.estimationDurationMs,
+      inTracker:
+        story.estimatePushedAt !== null &&
+        (story.finalizedAt === null || story.finalizedAt <= story.estimatePushedAt),
     };
   });
 
@@ -120,6 +123,7 @@ export async function getSessionSummary(
       stories.reduce((sum, story) => sum + story.rounds, 0),
     participantCount: session.result?.participantCount ?? session.participants.length,
     stories,
+    canPushEstimates: canPushEstimates(actor, authContext),
   };
 }
 

@@ -105,6 +105,8 @@ export interface SessionSettingsDto {
   readonly allowObservers: boolean;
   readonly anonymousVoting: boolean;
   readonly allowGuests: boolean;
+  /** Write agreed estimates back to the tracker when the session finishes. */
+  readonly pushEstimates: boolean;
   readonly hasPassword: boolean;
   readonly timerMode: TimerMode;
   readonly perStorySeconds: number | null;
@@ -176,6 +178,12 @@ export interface SessionSummaryDto {
   readonly totalRounds: number;
   readonly participantCount: number;
   readonly stories: readonly SessionSummaryStoryDto[];
+  /**
+   * Whether this viewer may write the estimates back to the tracker. Decided
+   * here rather than in the page so the button and the endpoint cannot
+   * disagree about who the moderator is.
+   */
+  readonly canPushEstimates: boolean;
 }
 
 export interface SessionSummaryStoryDto {
@@ -191,4 +199,10 @@ export interface SessionSummaryStoryDto {
   readonly votes: readonly string[];
   readonly consensus: boolean;
   readonly durationMs: number | null;
+  /**
+   * True when this exact estimate is in the tracker. False covers both "never
+   * pushed" and "pushed, then re-voted" - the second is why a timestamp alone
+   * would not do.
+   */
+  readonly inTracker: boolean;
 }

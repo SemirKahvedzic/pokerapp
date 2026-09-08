@@ -39,6 +39,7 @@ function snapshot(overrides: Partial<SessionSnapshotDto> = {}): SessionSnapshotD
       allowObservers: true,
       anonymousVoting: false,
       allowGuests: true,
+      pushEstimates: false,
       hasPassword: false,
       timerMode: 'COUNT_UP',
       perStorySeconds: null,

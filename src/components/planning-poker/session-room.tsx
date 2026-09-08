@@ -56,7 +56,9 @@ import { VotePanel } from './vote-panel';
 export function SessionRoom({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const { snapshot, status, isLoading, error } = useSessionStream(sessionId);
-  const actions = useSessionActions(sessionId);
+  const actions = useSessionActions(sessionId, {
+    pushEstimatesOnComplete: snapshot?.settings.pushEstimates ?? false,
+  });
 
   if (isLoading) return <RoomSkeleton />;
 

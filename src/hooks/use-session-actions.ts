@@ -5,6 +5,7 @@ import * as React from 'react';
 
 import { toast } from '@/components/ui/toaster';
 import { ApiError, api } from '@/lib/api/client';
+import type { EstimatePushReport } from '@/lib/services/integration.service';
 import type { SessionSnapshotDto } from '@/lib/session/dto';
 
 import { sessionQueryKey } from './use-session-stream';
@@ -40,7 +41,41 @@ export interface SessionActions {
   pending: boolean;
 }
 
-export function useSessionActions(sessionId: string): SessionActions {
+/**
+ * Tell the moderator what the tracker did with the session's estimates.
+ *
+ * Silent when there was nothing to write: a session of hand-typed stories
+ * should not end with a notification about Jira. Anything else is worth a
+ * sentence, and a failure names the first few issues rather than a count -
+ * "3 failed" sends someone hunting through eleven rows.
+ */
+function reportPush(report: EstimatePushReport): void {
+  if (report.pushed === 0 && report.failed === 0) return;
+
+  const wrote = `${report.pushed} estimate${report.pushed === 1 ? '' : 's'} written to the tracker`;
+
+  if (report.failed === 0) {
+    toast.success(wrote);
+    return;
+  }
+
+  const names = report.stories
+    .filter((story) => story.state === 'failed')
+    .map((story) => story.issueKey)
+    .filter((key): key is string => key !== null);
+
+  toast.error(
+    `${report.failed} of ${report.failed + report.pushed} could not be written`,
+    {
+      description: `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}. Retry from the summary page.`,
+    },
+  );
+}
+
+export function useSessionActions(
+  sessionId: string,
+  options: { pushEstimatesOnComplete?: boolean } = {},
+): SessionActions {
   const queryClient = useQueryClient();
 
   const applySnapshot = React.useCallback(
@@ -98,7 +133,32 @@ export function useSessionActions(sessionId: string): SessionActions {
     skip: () => run(() => api.post(`${base}/skip`)),
     navigate: (direction) => run(() => api.post(`${base}/story`, { direction })),
     selectStory: (storyId) => run(() => api.post(`${base}/story`, { storyId })),
-    complete: () => run(() => api.post(`${base}/complete`)),
+    complete: () =>
+      run(async () => {
+        const snapshot = await api.post(`${base}/complete`);
+
+        /*
+         * After the session is closed, never as part of closing it. The
+         * tracker is a third party with its own timeouts: waiting on it here
+         * would hold the room open, and letting it fail the request would
+         * suggest the session had not finished when it had.
+         */
+        if (options.pushEstimatesOnComplete) {
+          try {
+            reportPush(await api.post<EstimatePushReport>(`${base}/push-estimates`));
+          } catch (error) {
+            const message =
+              error instanceof ApiError
+                ? error.message
+                : 'The tracker could not be reached.';
+            toast.error('The session finished, but the estimates were not written', {
+              description: `${message} You can retry from the summary page.`,
+            });
+          }
+        }
+
+        return snapshot;
+      }),
     start: () => run(() => api.post(`${base}/start`)),
     setTimer: (action) => run(() => api.post(`${base}/timer`, { action })),
     deleteStory: (storyId) => run(() => api.delete(`/api/stories/${storyId}`)),

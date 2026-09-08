@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertCircle, Plus, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import * as React from 'react';
@@ -30,6 +30,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { EstimationScaleType, TimerMode } from '@/generated/prisma/enums';
 import { ApiError, api } from '@/lib/api/client';
+import type { IntegrationSummary } from '@/lib/services/integration.service';
 import {
   CUSTOM_SCALE_LIMITS,
   SELECTABLE_SCALES,
@@ -57,6 +58,17 @@ export function CreateSessionForm({
 }) {
   const router = useRouter();
   const [formError, setFormError] = React.useState<string | null>(null);
+
+  // Asked for once here so the tracker toggle can be hidden rather than shown
+  // disabled: nothing on this page explains what a tracker is, and a control
+  // that cannot be turned on is a question with one answer.
+  const trackers = useQuery({
+    queryKey: ['integrations'],
+    queryFn: async () =>
+      (await api.get<{ integrations: IntegrationSummary[] }>('/api/integrations'))
+        .integrations,
+  });
+  const hasTracker = (trackers.data?.length ?? 0) > 0;
   const [customValues, setCustomValues] = React.useState<string[]>([
     '1',
     '2',
@@ -74,6 +86,7 @@ export function CreateSessionForm({
       teamId: teams[0]?.id ?? null,
       scaleType: EstimationScaleType.FIBONACCI,
       autoReveal: true,
+      pushEstimates: false,
       allowObservers: true,
       anonymousVoting: false,
       allowGuests: true,
@@ -309,6 +322,18 @@ export function CreateSessionForm({
             checked={values.autoReveal ?? true}
             onChange={(checked) => form.setValue('autoReveal', checked)}
           />
+          {hasTracker ? (
+            <>
+              <Separator />
+              <ToggleRow
+                id="push-estimates"
+                label="Write estimates to your tracker"
+                description="When the session finishes, agreed estimates are written back to the linked issues."
+                checked={values.pushEstimates ?? false}
+                onChange={(checked) => form.setValue('pushEstimates', checked)}
+              />
+            </>
+          ) : null}
           <Separator />
           <ToggleRow
             id="allow-observers"

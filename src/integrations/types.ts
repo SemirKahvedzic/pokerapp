@@ -15,6 +15,36 @@ export interface TrackerProject {
   readonly avatarUrl: string | null;
 }
 
+/**
+ * A team's slice of a project.
+ *
+ * One Jira project commonly holds a board per team, and nothing in the issues
+ * themselves says which board they belong to - the board's filter does.
+ */
+export interface TrackerBoard {
+  readonly id: string;
+  readonly name: string;
+  /** Jira's own word for it: "scrum" or "kanban". Kanban boards have no sprints. */
+  readonly type: string;
+}
+
+export interface TrackerSprint {
+  readonly id: string;
+  readonly name: string;
+  readonly state: 'active' | 'future' | 'closed';
+}
+
+/**
+ * Which part of a board to read.
+ *
+ * Modelled as a union rather than a board id plus two optional flags, so
+ * "backlog and also sprint 42" cannot be expressed.
+ */
+export type BoardScope =
+  | { readonly kind: 'board' }
+  | { readonly kind: 'backlog' }
+  | { readonly kind: 'sprint'; readonly sprintId: string };
+
 export interface TrackerIssue {
   readonly id: string;
   /** The human-facing key, e.g. "PROJ-123". */
@@ -32,6 +62,13 @@ export interface TrackerIssue {
 
 export interface IssueSearchOptions {
   readonly projectKey?: string | undefined;
+  /** Narrow to one board, and to one part of it. */
+  readonly board?: { readonly id: string; readonly scope: BoardScope } | undefined;
+  /**
+   * Fetch these exact issues and ignore every other filter. Used by the
+   * import, which already knows what the moderator ticked.
+   */
+  readonly keys?: readonly string[] | undefined;
   /** Free-text search over summary and description. */
   readonly query?: string | undefined;
   /** Exclude issues that already carry an estimate. */
@@ -52,6 +89,16 @@ export interface IssueTrackerProvider {
   verify(): Promise<{ accountName: string }>;
 
   listProjects(): Promise<TrackerProject[]>;
+
+  /**
+   * Boards within a project, and the sprints on one.
+   *
+   * Optional because the concept does not travel: Linear has teams, Azure
+   * DevOps has area paths, and a tracker without any of it is still worth
+   * importing from. The UI hides the pickers when these are absent or empty.
+   */
+  listBoards?(projectKey?: string): Promise<TrackerBoard[]>;
+  listSprints?(boardId: string): Promise<TrackerSprint[]>;
 
   searchIssues(options: IssueSearchOptions): Promise<TrackerIssue[]>;
 

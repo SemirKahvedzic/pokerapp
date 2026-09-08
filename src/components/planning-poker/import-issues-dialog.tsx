@@ -29,7 +29,12 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { sessionQueryKey } from '@/hooks/use-session-stream';
-import type { TrackerIssue, TrackerProject } from '@/integrations/types';
+import type {
+  TrackerBoard,
+  TrackerIssue,
+  TrackerProject,
+  TrackerSprint,
+} from '@/integrations/types';
 import { ApiError, api } from '@/lib/api/client';
 import type { IntegrationSummary } from '@/lib/services/integration.service';
 
@@ -40,10 +45,26 @@ import type { IntegrationSummary } from '@/lib/services/integration.service';
  * dialog talks to the generic integration endpoints, so a second provider
  * would appear in the picker without this component changing.
  */
+/**
+ * A board is a team's slice of a project, and its backlog is the pile a
+ * planning session works through - so that is the default once a board is
+ * chosen, with the sprints and the whole board a click away.
+ */
+const BACKLOG = 'backlog';
+const WHOLE_BOARD = 'board';
+const sprintScope = (sprintId: string) => `sprint:${sprintId}`;
+
 export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = React.useState(false);
   const [integrationId, setIntegrationId] = React.useState<string | null>(null);
   const [projectKey, setProjectKey] = React.useState<string | null>(null);
+  const [boardId, setBoardId] = React.useState<string | null>(null);
+  /*
+   * One select, one string: "backlog", "board", or "sprint:<id>". A sprint id
+   * and a pair of flags would let "the backlog of sprint 42" be typed, which
+   * is not a thing.
+   */
+  const [scope, setScope] = React.useState<string>(BACKLOG);
   const [search, setSearch] = React.useState('');
   const [submittedSearch, setSubmittedSearch] = React.useState('');
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -74,18 +95,55 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
     enabled: open && !!activeIntegrationId,
   });
 
+  const boards = useQuery({
+    queryKey: ['integrations', activeIntegrationId, 'boards', projectKey],
+    queryFn: async () =>
+      (
+        await api.get<{ boards: TrackerBoard[] }>(
+          `/api/integrations/${activeIntegrationId}/boards?projectKey=${encodeURIComponent(
+            projectKey ?? '',
+          )}`,
+        )
+      ).boards,
+    enabled: open && !!activeIntegrationId && !!projectKey,
+  });
+
+  const sprints = useQuery({
+    queryKey: ['integrations', activeIntegrationId, 'sprints', boardId],
+    queryFn: async () =>
+      (
+        await api.get<{ sprints: TrackerSprint[] }>(
+          `/api/integrations/${activeIntegrationId}/sprints?boardId=${encodeURIComponent(
+            boardId ?? '',
+          )}`,
+        )
+      ).sprints,
+    enabled: open && !!activeIntegrationId && !!boardId,
+  });
+
   const issues = useQuery({
     queryKey: [
       'integrations',
       activeIntegrationId,
       'issues',
       projectKey,
+      boardId,
+      boardId ? scope : null,
       submittedSearch,
     ],
     queryFn: async () => {
       const params = new URLSearchParams({ unestimatedOnly: 'true' });
       if (projectKey) params.set('projectKey', projectKey);
       if (submittedSearch) params.set('query', submittedSearch);
+      if (boardId) {
+        params.set('boardId', boardId);
+        if (scope.startsWith('sprint:')) {
+          params.set('scope', 'sprint');
+          params.set('sprintId', scope.slice('sprint:'.length));
+        } else {
+          params.set('scope', scope);
+        }
+      }
       return (
         await api.get<{ issues: TrackerIssue[] }>(
           `/api/integrations/${activeIntegrationId}/issues?${params.toString()}`,
@@ -174,6 +232,8 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                     onValueChange={(value) => {
                       setIntegrationId(value);
                       setProjectKey(null);
+                      setBoardId(null);
+                      setScope(BACKLOG);
                     }}
                   >
                     <SelectTrigger id="import-integration">
@@ -194,7 +254,11 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                 <Label htmlFor="import-project">Project</Label>
                 <Select
                   value={projectKey ?? ''}
-                  onValueChange={setProjectKey}
+                  onValueChange={(value) => {
+                    setProjectKey(value);
+                    setBoardId(null);
+                    setScope(BACKLOG);
+                  }}
                   disabled={projects.isLoading || !activeIntegrationId}
                 >
                   <SelectTrigger id="import-project">
@@ -209,6 +273,62 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                   </SelectContent>
                 </Select>
               </div>
+
+              {/*
+                Only when the tracker has boards to offer. A project with one
+                board does not need the row either - it says nothing the
+                project has not already said.
+              */}
+              {(boards.data?.length ?? 0) > 1 ? (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="import-board">Board</Label>
+                    <Select
+                      value={boardId ?? ''}
+                      onValueChange={(value) => {
+                        setBoardId(value);
+                        setScope(BACKLOG);
+                      }}
+                    >
+                      <SelectTrigger id="import-board">
+                        <SelectValue placeholder="All boards" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(boards.data ?? []).map((board) => (
+                          <SelectItem key={board.id} value={board.id}>
+                            {board.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="import-scope">Scope</Label>
+                    <Select
+                      value={scope}
+                      onValueChange={setScope}
+                      disabled={!boardId || sprints.isLoading}
+                    >
+                      <SelectTrigger id="import-scope">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={BACKLOG}>Backlog</SelectItem>
+                        {(sprints.data ?? []).map((sprint) => (
+                          <SelectItem key={sprint.id} value={sprintScope(sprint.id)}>
+                            {sprint.name}
+                            {sprint.state === 'active' ? ' (active)' : ''}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value={WHOLE_BOARD}>
+                          Everything on the board
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
+              ) : null}
             </div>
 
             <form

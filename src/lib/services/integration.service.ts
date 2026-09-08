@@ -10,16 +10,24 @@ import {
   IntegrationError,
   type IssueSearchOptions,
   type IssueTrackerProvider,
+  type TrackerBoard,
   type TrackerIssue,
   type TrackerProject,
+  type TrackerSprint,
 } from '@/integrations/types';
 
 import { ConflictError, ForbiddenError, NotFoundError } from '../api/errors';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../audit/actions';
 import { recordAudit, recordAuditSafely } from '../audit/log';
-import { canManageIntegration, isAdmin, type Actor } from '../auth/permissions';
+import {
+  canManageIntegration,
+  canPushEstimates,
+  isAdmin,
+  type Actor,
+} from '../auth/permissions';
 import { decryptSecret, encryptSecret, maskSecret } from '../crypto/secret-box';
 import { prisma } from '../db';
+import { toAuthContext } from '../session/snapshot';
 import { createStories } from './story.service';
 
 /**
@@ -291,6 +299,32 @@ export async function listTrackerProjects(
   return client.listProjects();
 }
 
+/**
+ * The boards of a project.
+ *
+ * Empty for a tracker that has no such concept, which the dialog reads as
+ * "hide the picker" - the alternative would be a provider inventing a board
+ * per project so the shape lines up, and a picker with one meaningless entry.
+ */
+export async function listTrackerBoards(
+  actor: Actor,
+  integrationId: string,
+  projectKey?: string,
+): Promise<TrackerBoard[]> {
+  const { client } = await resolveIntegration(actor, integrationId);
+  return client.listBoards ? client.listBoards(projectKey) : [];
+}
+
+/** The active and upcoming sprints on one board. Empty for a kanban board. */
+export async function listTrackerSprints(
+  actor: Actor,
+  integrationId: string,
+  boardId: string,
+): Promise<TrackerSprint[]> {
+  const { client } = await resolveIntegration(actor, integrationId);
+  return client.listSprints ? client.listSprints(boardId) : [];
+}
+
 export async function searchTrackerIssues(
   actor: Actor,
   integrationId: string,
@@ -312,14 +346,19 @@ export async function importIssues(
 ): Promise<{ imported: number; skipped: number }> {
   const { record, client } = await resolveIntegration(actor, input.integrationId);
 
-  const issues = await client.searchIssues({
-    query: undefined,
-    projectKey: undefined,
-    limit: 100,
+  /*
+   * Ask for these keys by name.
+   *
+   * This used to re-run the browse search unfiltered, take the first hundred
+   * results and keep the ones whose key matched. On any real instance the
+   * issues the moderator had just ticked were rarely in that hundred, and the
+   * import failed with "none of those issues could be found" - having listed
+   * them a moment earlier.
+   */
+  const selected = await client.searchIssues({
+    keys: input.issueKeys,
+    limit: input.issueKeys.length,
   });
-
-  const wanted = new Set(input.issueKeys);
-  const selected = issues.filter((issue) => wanted.has(issue.key));
 
   if (selected.length === 0) {
     throw new NotFoundError('None of those issues could be found in the tracker.');
@@ -330,12 +369,231 @@ export async function importIssues(
     actor,
     input.sessionId,
     selected.map(issueToStoryInput),
-    { source: record.provider },
+    { source: record.provider, integrationId: record.id },
   );
 
   return {
     imported: result.created,
     skipped: selected.length - result.created,
+  };
+}
+
+/**
+ * What happened to one story when the session's estimates were pushed.
+ *
+ * Every story in the session appears, including the ones nothing was done to.
+ * A push that silently reported "3 pushed" out of eleven stories would leave
+ * the moderator to work out which eight and why.
+ */
+export interface EstimatePushOutcome {
+  readonly storyId: string;
+  readonly title: string;
+  readonly issueKey: string | null;
+  readonly estimate: number | null;
+  readonly state: 'pushed' | 'skipped' | 'failed';
+  /** Present unless the state is `pushed`. Safe to show a moderator. */
+  readonly reason?: string;
+}
+
+export interface EstimatePushReport {
+  readonly pushed: number;
+  readonly skipped: number;
+  readonly failed: number;
+  readonly stories: readonly EstimatePushOutcome[];
+}
+
+/**
+ * A connection the actor may use.
+ *
+ * The client is made on first use rather than up front: building one decrypts
+ * a token, and a session with nothing to push should not decrypt anything at
+ * all.
+ */
+interface PushTarget {
+  readonly id: string;
+  readonly baseUrl: string;
+  readonly provider: IntegrationProvider;
+  client(): IssueTrackerProvider;
+}
+
+/**
+ * Which connection can carry a story's estimate back.
+ *
+ * First the one it was imported through, if the actor may still use it. Then
+ * any connection of their own to the same site, because an issue key means
+ * something only on the site it came from - a different Jira with a
+ * coincidentally identical key is somebody else's issue. Nothing else.
+ */
+function targetForStory(
+  story: { integrationId: string | null; externalUrl: string | null },
+  targets: readonly PushTarget[],
+): PushTarget | null {
+  const own = targets.find((target) => target.id === story.integrationId);
+  if (own) return own;
+
+  const site = story.externalUrl;
+  if (!site) return null;
+  return targets.find((target) => site.startsWith(`${target.baseUrl}/`)) ?? null;
+}
+
+/**
+ * Push every agreed estimate in a session to the tracker.
+ *
+ * Deliberately not part of `completeSession`. Finishing a session is a
+ * transaction that must not wait on a third party - one unreachable Jira and
+ * fifteen seconds per issue would hold the room open, or worse, roll the
+ * completion back. So the room finishes first and asks for this second, and a
+ * failure here costs nothing: the estimates are already recorded, and the
+ * summary page offers the retry.
+ *
+ * Sequential on purpose. Jira writes one issue per request and a burst of
+ * forty parallel PUTs is how an integration gets rate-limited.
+ */
+export async function pushSessionEstimates(
+  actor: Actor,
+  sessionId: string,
+): Promise<EstimatePushReport> {
+  const session = await prisma.planningSession.findUnique({
+    where: { id: sessionId },
+    select: {
+      id: true,
+      createdById: true,
+      status: true,
+      allowObservers: true,
+      participants: { select: { userId: true, role: true } },
+      stories: {
+        orderBy: { position: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          externalKey: true,
+          externalUrl: true,
+          integrationId: true,
+          finalNumericEstimate: true,
+          finalizedAt: true,
+          estimatePushedAt: true,
+        },
+      },
+    },
+  });
+
+  if (!session) throw new NotFoundError('This planning session could not be found.');
+
+  if (!canPushEstimates(actor, toAuthContext(session, actor.id))) {
+    throw new ForbiddenError(
+      'Only the session moderator can write estimates back to the tracker.',
+    );
+  }
+
+  // The connections this actor may use, resolved once for the whole batch.
+  const usable = await prisma.integration.findMany({
+    where: {
+      isActive: true,
+      OR: [{ ownerId: actor.id }, { team: { members: { some: { userId: actor.id } } } }],
+    },
+  });
+
+  const targets: PushTarget[] = usable.map((record) => {
+    let client: IssueTrackerProvider | null = null;
+    return {
+      id: record.id,
+      baseUrl: record.baseUrl,
+      provider: record.provider,
+      client: () => (client ??= providerFor(record)),
+    };
+  });
+
+  const outcomes: EstimatePushOutcome[] = [];
+
+  for (const story of session.stories) {
+    const base = {
+      storyId: story.id,
+      title: story.title,
+      issueKey: story.externalKey,
+      estimate: story.finalNumericEstimate,
+    };
+
+    const skip = (reason: string) =>
+      outcomes.push({ ...base, state: 'skipped' as const, reason });
+
+    if (!story.externalKey) {
+      skip('Not linked to a tracker issue');
+      continue;
+    }
+    if (story.status !== StoryStatus.ESTIMATED || story.finalNumericEstimate === null) {
+      // Also every story in a T-shirt session: that scale has no number to
+      // put in a points field, by design.
+      skip('No numeric estimate to write');
+      continue;
+    }
+    if (
+      story.estimatePushedAt &&
+      story.finalizedAt &&
+      story.finalizedAt <= story.estimatePushedAt
+    ) {
+      skip('Already up to date');
+      continue;
+    }
+
+    const target = targetForStory(story, targets);
+    if (!target) {
+      skip('No tracker connection of yours can reach this issue');
+      continue;
+    }
+    const client = target.client();
+    if (!client.pushEstimate) {
+      skip('That tracker cannot accept estimates');
+      continue;
+    }
+
+    try {
+      await client.pushEstimate(story.externalKey, story.finalNumericEstimate);
+
+      await prisma.story.update({
+        where: { id: story.id },
+        data: { estimatePushedAt: new Date() },
+      });
+
+      await recordAuditSafely({
+        actorId: actor.id,
+        action: AUDIT_ACTIONS.ESTIMATE_PUSHED,
+        entityType: AUDIT_ENTITY_TYPES.STORY,
+        entityId: story.id,
+        sessionId,
+        metadata: {
+          issueKey: story.externalKey,
+          estimate: story.finalNumericEstimate,
+        },
+      });
+
+      outcomes.push({ ...base, state: 'pushed' });
+    } catch (error) {
+      // One unreachable issue must not abandon the rest of the session.
+      outcomes.push({
+        ...base,
+        state: 'failed',
+        reason:
+          error instanceof IntegrationError
+            ? error.message
+            : 'The tracker rejected the write.',
+      });
+      if (!(error instanceof IntegrationError)) {
+        console.error('Pushing an estimate failed', error);
+      }
+    }
+
+    await prisma.integration.update({
+      where: { id: target.id },
+      data: { lastUsedAt: new Date() },
+    });
+  }
+
+  return {
+    pushed: outcomes.filter((entry) => entry.state === 'pushed').length,
+    skipped: outcomes.filter((entry) => entry.state === 'skipped').length,
+    failed: outcomes.filter((entry) => entry.state === 'failed').length,
+    stories: outcomes,
   };
 }
 

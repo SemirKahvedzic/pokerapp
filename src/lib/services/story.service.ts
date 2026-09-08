@@ -114,7 +114,7 @@ export async function createStories(
   actor: Actor,
   sessionId: string,
   inputs: readonly CreateStoryInput[],
-  options: { source?: string } = {},
+  options: { source?: string; integrationId?: string } = {},
 ): Promise<{ created: number }> {
   await requireStoryManagement(actor, sessionId);
 
@@ -144,6 +144,8 @@ export async function createStories(
           assigneeId: input.assigneeId ?? null,
           externalKey: input.externalKey ?? null,
           externalUrl: input.externalUrl ?? null,
+          // Remembered so the estimate can go back the way it came.
+          integrationId: options.integrationId ?? null,
         },
         select: { id: true },
       });
