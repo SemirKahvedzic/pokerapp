@@ -196,7 +196,12 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
                   onClick={() => push.mutate()}
                 >
                   <Upload />
-                  Write {outstanding.length} to tracker
+                  {/*
+                    Estimates, not points: "write 3 story points" would read as
+                    the number three rather than as three stories.
+                  */}
+                  Write {outstanding.length} estimate
+                  {outstanding.length === 1 ? '' : 's'}
                 </Button>
               ) : null}
               <Button variant="outline" size="sm" onClick={() => void copySummary()}>
@@ -233,8 +238,15 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
                 <TableHead className="text-right">Final estimate</TableHead>
                 <TableHead>Votes</TableHead>
                 <TableHead>Consensus</TableHead>
-                {/* Only worth a column when something here came from a tracker. */}
-                {linked.length > 0 ? <TableHead>Tracker</TableHead> : null}
+                {/*
+                  Named after what it reports - whether the agreed estimate
+                  reached the tracker's story points field - rather than after
+                  the tracker itself, which said nothing about what the badges
+                  meant. "Story points" is the contract's own word for it
+                  (`pushEstimate(issueKey, storyPoints)`), so it stays true if
+                  a second provider ever calls the field something else.
+                */}
+                {linked.length > 0 ? <TableHead>Story points</TableHead> : null}
                 <TableHead className="text-right">Duration</TableHead>
               </TableRow>
             </TableHeader>
@@ -309,7 +321,7 @@ export function SessionSummaryView({ summary }: { summary: SessionSummaryDto }) 
                       {story.externalKey === null ? (
                         <span className="text-xs text-muted-foreground">–</span>
                       ) : story.inTracker ? (
-                        <Badge variant="success">In tracker</Badge>
+                        <Badge variant="success">Written</Badge>
                       ) : story.finalEstimate === null ? (
                         <span className="text-xs text-muted-foreground">
                           Nothing to write
