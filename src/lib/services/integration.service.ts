@@ -12,6 +12,7 @@ import {
   type IssueTrackerProvider,
   type TrackerBoard,
   type TrackerIssue,
+  type TrackerIssueType,
   type TrackerProject,
   type TrackerSprint,
 } from '@/integrations/types';
@@ -313,6 +314,24 @@ export async function listTrackerBoards(
 ): Promise<TrackerBoard[]> {
   const { client } = await resolveIntegration(actor, integrationId);
   return client.listBoards ? client.listBoards(projectKey) : [];
+}
+
+/**
+ * The issue types a project uses, sub-tasks left out.
+ *
+ * Empty for a tracker without the concept, which the dialog reads as "hide the
+ * picker" - the same contract as boards.
+ */
+export async function listTrackerIssueTypes(
+  actor: Actor,
+  integrationId: string,
+  projectKey: string,
+): Promise<TrackerIssueType[]> {
+  const { client } = await resolveIntegration(actor, integrationId);
+  if (!client.listIssueTypes) return [];
+
+  const types = await client.listIssueTypes(projectKey);
+  return types.filter((type) => !type.subtask);
 }
 
 /** The active and upcoming sprints on one board. Empty for a kanban board. */

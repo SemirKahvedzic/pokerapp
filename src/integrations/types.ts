@@ -28,6 +28,20 @@ export interface TrackerBoard {
   readonly type: string;
 }
 
+/**
+ * An issue type as this instance names it.
+ *
+ * Never assume the vocabulary: "Story" is "User Story" in plenty of setups and
+ * translated in others, and a team-managed project can invent its own. The
+ * names come from the tracker and go straight back into the query.
+ */
+export interface TrackerIssueType {
+  readonly id: string;
+  readonly name: string;
+  /** Sub-tasks are the one kind nobody estimates in a planning session. */
+  readonly subtask: boolean;
+}
+
 export interface TrackerSprint {
   readonly id: string;
   readonly name: string;
@@ -69,6 +83,11 @@ export interface IssueSearchOptions {
    * import, which already knows what the moderator ticked.
    */
   readonly keys?: readonly string[] | undefined;
+  /**
+   * Restrict to these issue type names. Empty or absent means every type the
+   * project has, minus sub-tasks - which are excluded either way.
+   */
+  readonly issueTypes?: readonly string[] | undefined;
   /** Free-text search over summary and description. */
   readonly query?: string | undefined;
   /** Exclude issues that already carry an estimate. */
@@ -99,6 +118,9 @@ export interface IssueTrackerProvider {
    */
   listBoards?(projectKey?: string): Promise<TrackerBoard[]>;
   listSprints?(boardId: string): Promise<TrackerSprint[]>;
+
+  /** The issue types a project uses, in the tracker's own words. */
+  listIssueTypes?(projectKey: string): Promise<TrackerIssueType[]>;
 
   searchIssues(options: IssueSearchOptions): Promise<TrackerIssue[]>;
 

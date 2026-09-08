@@ -188,18 +188,19 @@ both of which already accept an admin.
 
 Generic across trackers; Jira is the current implementation.
 
-| Method   | Path                               | Notes                                                                                                                     |
-| -------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/api/integrations`                | Connected trackers. Tokens are masked                                                                                     |
-| `POST`   | `/api/integrations`                | `{provider, name, baseUrl, accountEmail, apiToken, teamId}`. Credentials are verified before being stored, then encrypted |
-| `DELETE` | `/api/integrations/:id`            | Lead or admin                                                                                                             |
-| `GET`    | `/api/integrations/:id/projects`   | Projects in the tracker                                                                                                   |
-| `GET`    | `/api/integrations/:id/boards`     | `?projectKey`. Boards in a project. Empty for a tracker without the concept                                               |
-| `GET`    | `/api/integrations/:id/sprints`    | `?boardId`. Active and upcoming sprints. Empty for a kanban board                                                         |
-| `GET`    | `/api/integrations/:id/issues`     | `?projectKey&boardId&scope&sprintId&query&unestimatedOnly&limit`                                                          |
-| `POST`   | `/api/sessions/:id/import`         | `{integrationId, issueKeys[]}` → `{imported, skipped}`. Duplicates are skipped, not rejected                              |
-| `POST`   | `/api/sessions/:id/push-estimates` | Moderator. Writes agreed estimates to the tracker → `{pushed, skipped, failed, stories[]}`                                |
-| `POST`   | `/api/stories/:id/push-estimate`   | `{integrationId}`. Writes the agreed points back                                                                          |
+| Method   | Path                                | Notes                                                                                                                     |
+| -------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/integrations`                 | Connected trackers. Tokens are masked                                                                                     |
+| `POST`   | `/api/integrations`                 | `{provider, name, baseUrl, accountEmail, apiToken, teamId}`. Credentials are verified before being stored, then encrypted |
+| `DELETE` | `/api/integrations/:id`             | Lead or admin                                                                                                             |
+| `GET`    | `/api/integrations/:id/projects`    | Projects in the tracker                                                                                                   |
+| `GET`    | `/api/integrations/:id/boards`      | `?projectKey`. Boards in a project. Empty for a tracker without the concept                                               |
+| `GET`    | `/api/integrations/:id/sprints`     | `?boardId`. Active and upcoming sprints. Empty for a kanban board                                                         |
+| `GET`    | `/api/integrations/:id/issue-types` | `?projectKey`. The project's issue types, sub-tasks excluded                                                              |
+| `GET`    | `/api/integrations/:id/issues`      | `?projectKey&boardId&scope&sprintId&issueTypes&query&unestimatedOnly&limit`                                               |
+| `POST`   | `/api/sessions/:id/import`          | `{integrationId, issueKeys[]}` → `{imported, skipped}`. Duplicates are skipped, not rejected                              |
+| `POST`   | `/api/sessions/:id/push-estimates`  | Moderator. Writes agreed estimates to the tracker → `{pushed, skipped, failed, stories[]}`                                |
+| `POST`   | `/api/stories/:id/push-estimate`    | `{integrationId}`. Writes the agreed points back                                                                          |
 
 > **Writing estimates back.** `push-estimates` answers 200 with a per-story
 > report even when every write failed: the estimates are recorded here either
@@ -209,6 +210,14 @@ Generic across trackers; Jira is the current implementation.
 > no issue key, or no numeric estimate (a whole T-shirt session), are skipped
 > with a reason. The room calls it once when a session with
 > `settings.pushEstimates` finishes; the summary page offers it as a retry.
+
+> **Issue types.** `issueTypes` is a comma-separated list of type names in
+> the tracker's own words, because the vocabulary belongs to the instance:
+> "Story" is "User Story" in plenty of setups and translated in others, and a
+> team-managed project invents its own. Omit it and every type is searched.
+> Sub-tasks are excluded either way - naming types excludes them by omission,
+> and without names the query says `issuetype NOT IN subTaskIssueTypes()`. An
+> import by key ignores this, as it ignores every other filter.
 
 > **Boards.** One tracker project often holds a board per team, and
 > `projectKey` alone cannot tell them apart. `boardId` narrows to one board

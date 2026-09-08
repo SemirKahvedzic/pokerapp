@@ -22,6 +22,24 @@ export const GET = route({
       scope: z.enum(['board', 'backlog', 'sprint']).optional(),
       sprintId: z.string().trim().max(40).optional(),
       query: z.string().trim().max(200).optional(),
+      /**
+       * Comma-separated type names, in the tracker's own words. A list rather
+       * than one name because a team that estimates stories and tasks
+       * together should not need two searches; the dialog sends one today.
+       */
+      issueTypes: z
+        .string()
+        .trim()
+        .max(200)
+        .optional()
+        .transform((value) =>
+          value
+            ? value
+                .split(',')
+                .map((name) => name.trim())
+                .filter(Boolean)
+            : undefined,
+        ),
       unestimatedOnly: z.coerce.boolean().optional(),
       limit: z.coerce.number().int().min(1).max(100).optional(),
     })

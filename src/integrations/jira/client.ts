@@ -7,6 +7,7 @@ import {
   type TrackerBoard,
   type TrackerCredentials,
   type TrackerIssue,
+  type TrackerIssueType,
   type TrackerProject,
   type TrackerSprint,
 } from '../types';
@@ -180,6 +181,25 @@ export class JiraClient implements IssueTrackerProvider {
       if (error instanceof IntegrationError && error.status === 400) return [];
       throw error;
     }
+  }
+
+  /**
+   * The issue types of one project.
+   *
+   * Read from the project rather than the instance-wide list: a team-managed
+   * project has its own types, and offering a moderator a type their project
+   * cannot hold would return nothing with no explanation.
+   */
+  async listIssueTypes(projectKey: string): Promise<TrackerIssueType[]> {
+    const project = await this.request<{
+      issueTypes?: Array<{ id: string; name: string; subtask?: boolean }>;
+    }>(`/rest/api/3/project/${encodeURIComponent(projectKey)}`);
+
+    return (project.issueTypes ?? []).map((type) => ({
+      id: type.id,
+      name: type.name,
+      subtask: type.subtask ?? false,
+    }));
   }
 
   /** Discover the custom field that holds story points on this instance. */

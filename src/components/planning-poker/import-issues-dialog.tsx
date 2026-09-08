@@ -32,6 +32,7 @@ import { sessionQueryKey } from '@/hooks/use-session-stream';
 import type {
   TrackerBoard,
   TrackerIssue,
+  TrackerIssueType,
   TrackerProject,
   TrackerSprint,
 } from '@/integrations/types';
@@ -50,6 +51,9 @@ import type { IntegrationSummary } from '@/lib/services/integration.service';
  * planning session works through - so that is the default once a board is
  * chosen, with the sprints and the whole board a click away.
  */
+/** Chosen when the moderator wants every type the project has. */
+const ALL_TYPES = '__all__';
+
 const BACKLOG = 'backlog';
 const WHOLE_BOARD = 'board';
 const sprintScope = (sprintId: string) => `sprint:${sprintId}`;
@@ -75,6 +79,13 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
    * already has an estimate is the honest default - re-estimating a story the
    * team disagrees with is a normal reason to open this dialog.
    */
+  /*
+   * `undefined` means "not chosen yet", which is different from "all types":
+   * until the moderator touches this, the default is derived from what the
+   * project actually has, and a project without a story-shaped type falls back
+   * to everything rather than to an empty list.
+   */
+  const [chosenType, setChosenType] = React.useState<string | undefined>(undefined);
   const [unestimatedOnly, setUnestimatedOnly] = React.useState(false);
   const [search, setSearch] = React.useState('');
   const [submittedSearch, setSubmittedSearch] = React.useState('');
@@ -119,6 +130,27 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
     enabled: open && !!activeIntegrationId && !!projectKey,
   });
 
+  const issueTypes = useQuery({
+    queryKey: ['integrations', activeIntegrationId, 'issue-types', projectKey],
+    queryFn: async () =>
+      (
+        await api.get<{ issueTypes: TrackerIssueType[] }>(
+          `/api/integrations/${activeIntegrationId}/issue-types?projectKey=${encodeURIComponent(
+            projectKey ?? '',
+          )}`,
+        )
+      ).issueTypes,
+    enabled: open && !!activeIntegrationId && !!projectKey,
+  });
+
+  /*
+   * "Story" is what a planning session is usually about, but the name is the
+   * instance's to choose - "User Story" and translated names are both
+   * ordinary - so it is matched rather than assumed.
+   */
+  const storyType = issueTypes.data?.find((type) => /\bstory\b/i.test(type.name)) ?? null;
+  const issueType = chosenType ?? storyType?.name ?? ALL_TYPES;
+
   const sprints = useQuery({
     queryKey: ['integrations', activeIntegrationId, 'sprints', boardId],
     queryFn: async () =>
@@ -140,12 +172,14 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
       projectKey,
       boardId,
       boardId ? scope : null,
+      issueType,
       unestimatedOnly,
       submittedSearch,
     ],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (unestimatedOnly) params.set('unestimatedOnly', 'true');
+      if (issueType !== ALL_TYPES) params.set('issueTypes', issueType);
       if (projectKey) params.set('projectKey', projectKey);
       if (submittedSearch) params.set('query', submittedSearch);
       if (boardId) {
@@ -247,6 +281,7 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                       setProjectKey(null);
                       setBoardId(null);
                       setScope(BACKLOG);
+                      setChosenType(undefined);
                     }}
                   >
                     <SelectTrigger id="import-integration">
@@ -276,6 +311,8 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                     setProjectKey(value);
                     setBoardId(null);
                     setScope(BACKLOG);
+                    // Another project, another set of types to choose from.
+                    setChosenType(undefined);
                   }}
                   disabled={projects.isLoading || !activeIntegrationId}
                 >
@@ -291,6 +328,27 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                   </SelectContent>
                 </Select>
               </div>
+
+              {/* Hidden until a project is chosen, and for a tracker that has
+                  no types to report. */}
+              {(issueTypes.data?.length ?? 0) > 0 ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="import-type">Issue type</Label>
+                  <Select value={issueType} onValueChange={setChosenType}>
+                    <SelectTrigger id="import-type">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(issueTypes.data ?? []).map((type) => (
+                        <SelectItem key={type.id} value={type.name}>
+                          {type.name}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={ALL_TYPES}>All types</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
 
               {/*
                 Only when the tracker has boards to offer. A project with one
@@ -383,7 +441,9 @@ export function ImportIssuesDialog({ sessionId }: { sessionId: string }) {
                 The one filter that stays on regardless, said out loud rather
                 than left to be discovered by an empty list.
               */}
-              <span className="ml-auto text-xs">Finished issues are never listed</span>
+              <span className="ml-auto text-xs">
+                Sub-tasks and finished issues are never listed
+              </span>
             </label>
 
             <div className="max-h-72 overflow-y-auto rounded-lg border border-border">

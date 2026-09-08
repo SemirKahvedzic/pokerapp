@@ -64,6 +64,19 @@ export function buildJql(
     clauses.push(`"${pointsField}" IS EMPTY`);
   }
 
+  /*
+   * Sub-tasks are excluded whichever types were asked for. A planning session
+   * estimates the thing in the backlog, not the checklist under it, and
+   * `subTaskIssueTypes()` is how JQL says that without knowing what this
+   * instance calls them.
+   */
+  if (options.issueTypes && options.issueTypes.length > 0) {
+    const names = options.issueTypes.map((name) => `"${escapeJql(name)}"`).join(', ');
+    clauses.push(`issuetype IN (${names})`);
+  } else {
+    clauses.push('issuetype NOT IN subTaskIssueTypes()');
+  }
+
   // Estimating something already shipped is rarely the intent.
   clauses.push('statusCategory != Done');
 

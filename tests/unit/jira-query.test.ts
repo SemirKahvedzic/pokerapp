@@ -14,6 +14,7 @@ import type { IssueSearchOptions } from '@/integrations/types';
 
 const POINTS = 'customfield_10016';
 const FIELDS = ['summary', 'status'] as const;
+const SUBTASKS = 'issuetype NOT IN subTaskIssueTypes()';
 
 const search = (options: IssueSearchOptions) => buildJql(options, POINTS);
 
@@ -23,7 +24,8 @@ describe('buildJql', () => {
       search({ projectKey: 'SOFT', query: 'invite flow', unestimatedOnly: true }),
     ).toBe(
       'project = "SOFT" AND text ~ "invite flow" AND ' +
-        `"${POINTS}" IS EMPTY AND statusCategory != Done ORDER BY created DESC`,
+        `"${POINTS}" IS EMPTY AND ${SUBTASKS} AND ` +
+        'statusCategory != Done ORDER BY created DESC',
     );
   });
 
@@ -35,7 +37,7 @@ describe('buildJql', () => {
 
     // Rank order is what the team sees in the backlog; ours would shuffle it.
     expect(jql).not.toContain('ORDER BY');
-    expect(jql).toBe('project = "SOFT" AND statusCategory != Done');
+    expect(jql).toBe(`project = "SOFT" AND ${SUBTASKS} AND statusCategory != Done`);
   });
 
   it('asks for exactly the chosen keys, with nothing else applied', () => {
@@ -57,8 +59,40 @@ describe('buildJql', () => {
 
   it('omits the estimate clause when the instance has no points field', () => {
     expect(buildJql({ projectKey: 'SOFT', unestimatedOnly: true }, null)).toBe(
-      'project = "SOFT" AND statusCategory != Done ORDER BY created DESC',
+      `project = "SOFT" AND ${SUBTASKS} AND statusCategory != Done ORDER BY created DESC`,
     );
+  });
+});
+
+describe('buildJql issue types', () => {
+  it('asks for the chosen types by name', () => {
+    const jql = search({ projectKey: 'SOFT', issueTypes: ['Story'] });
+
+    expect(jql).toContain('issuetype IN ("Story")');
+    // Naming types makes the sub-task exclusion redundant: a sub-task type is
+    // not in the list either way.
+    expect(jql).not.toContain('subTaskIssueTypes');
+  });
+
+  it('takes the tracker at its word about names', () => {
+    // "User Story" and translated names are both ordinary here, and a name
+    // with a quote in it must not break out of the clause.
+    const jql = search({ projectKey: 'SOFT', issueTypes: ['User Story', 'Zadanie "A"'] });
+
+    expect(jql).toContain('issuetype IN ("User Story", "Zadanie \\"A\\"")');
+  });
+
+  it('excludes sub-tasks when no type is named', () => {
+    expect(search({ projectKey: 'SOFT' })).toContain(SUBTASKS);
+    expect(search({ projectKey: 'SOFT', issueTypes: [] })).toContain(SUBTASKS);
+  });
+
+  it('leaves an import by key alone', () => {
+    // The moderator already chose these; filtering them by type now would
+    // drop a sub-task they deliberately picked.
+    const jql = search({ keys: ['SOFT-1'], issueTypes: ['Story'] });
+
+    expect(jql).toBe('key IN ("SOFT-1")');
   });
 });
 
