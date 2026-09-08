@@ -34,11 +34,17 @@ export const SITE_DESCRIPTION =
  * real site. So this is configured, with the production domain Vercel exposes
  * at build time as the fallback, and localhost when nothing is set at all.
  *
+ * `NEXT_PUBLIC_APP_URL` rather than a name of this module's own choosing: the
+ * variable already existed in the deployment, and two variables meaning the
+ * same origin is how they end up disagreeing.
+ *
  * Written as literal `process.env.X` member expressions because that is what
- * Next.js inlines at build time.
+ * Next.js inlines at build time. The trailing slash matters: the configured
+ * value ends in one, and `new URL()` would otherwise resolve every canonical
+ * path against it and leave "//login".
  */
 export function siteOrigin(): string {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL;
+  const configured = process.env.NEXT_PUBLIC_APP_URL;
   if (configured) return configured.replace(/\/+$/, '');
 
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
