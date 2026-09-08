@@ -52,6 +52,42 @@ function toPublicUser(user: {
   };
 }
 
+/**
+ * How stale `lastActiveAt` may get before a request refreshes it.
+ *
+ * The admin table reads the column through `formatRelative`, whose finest
+ * step is a minute, so five is invisible there and it keeps the write off the
+ * hot path: every page render and every API call resolves an actor, and a room
+ * heartbeats every fifteen seconds.
+ */
+const ACTIVITY_STALE_AFTER_MS = 5 * 60_000;
+
+/**
+ * Record that the user is still around.
+ *
+ * Conditional rather than read-then-write: one statement that matches nothing
+ * and does nothing for all but the first request in each window. Postgres has
+ * to visit the row either way - it was just fetched by primary key - and this
+ * way there is no second round trip and no lost update between two concurrent
+ * requests.
+ *
+ * Best-effort: knowing when someone was last seen is not worth failing the
+ * request that told us.
+ */
+export async function touchLastActive(userId: string): Promise<void> {
+  try {
+    await prisma.user.updateMany({
+      where: {
+        id: userId,
+        lastActiveAt: { lt: new Date(Date.now() - ACTIVITY_STALE_AFTER_MS) },
+      },
+      data: { lastActiveAt: new Date() },
+    });
+  } catch (error) {
+    console.error('Failed to update lastActiveAt', error);
+  }
+}
+
 export async function registerUser(input: RegisterInput): Promise<PublicUserDto> {
   const existing = await prisma.user.findUnique({
     where: { email: input.email },

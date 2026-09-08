@@ -2,6 +2,7 @@ import { auth } from '@/auth';
 
 import type { Actor } from '../auth/permissions';
 import { prisma } from '../db';
+import { touchLastActive } from '../services/user.service';
 import { UnauthorizedError } from './errors';
 
 /**
@@ -40,6 +41,12 @@ export async function getActor(): Promise<AuthenticatedActor | null> {
   // Deleted or deactivated between issuing the token and now.
   if (!user || !user.isActive) return null;
 
+  // This request is the evidence that they are still around, and it is the
+  // only evidence there is: the session is a JWT that lasts thirty days, so
+  // nothing else asks the database about someone between signing in and
+  // signing out.
+  await touchLastActive(userId);
+
   return {
     id: user.id,
     name: user.name,
@@ -54,19 +61,4 @@ export async function requireActor(): Promise<AuthenticatedActor> {
   const actor = await getActor();
   if (!actor) throw new UnauthorizedError();
   return actor;
-}
-
-/**
- * Record that the user is still around. Best-effort: a failed write must not
- * fail the request that triggered it.
- */
-export async function touchLastActive(userId: string): Promise<void> {
-  try {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { lastActiveAt: new Date() },
-    });
-  } catch (error) {
-    console.error('Failed to update lastActiveAt', error);
-  }
 }
