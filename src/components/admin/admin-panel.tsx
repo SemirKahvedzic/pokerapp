@@ -41,6 +41,7 @@ import { toast } from '@/components/ui/toaster';
 import { GlobalRole } from '@/generated/prisma/enums';
 import { ApiError, api } from '@/lib/api/client';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import type { AdminIntegrationSummary } from '@/lib/services/integration.service';
 import type { SessionListItem } from '@/lib/services/session.service';
 import type { PublicUserDto } from '@/lib/services/user.service';
 
@@ -54,6 +55,7 @@ export interface AuditEntryView {
 }
 
 const USERS_KEY = ['admin', 'users'] as const;
+const INTEGRATIONS_KEY = ['admin', 'integrations'] as const;
 
 /** How many sessions the housekeeping table loads at a time. */
 const SESSIONS_PAGE_SIZE = 50;
@@ -66,11 +68,13 @@ export interface AdminSessionsPage {
 export function AdminPanel({
   initialUsers,
   initialSessions,
+  initialIntegrations,
   currentUserId,
   auditLog,
 }: {
   initialUsers: PublicUserDto[];
   initialSessions: AdminSessionsPage;
+  initialIntegrations: AdminIntegrationSummary[];
   currentUserId: string;
   auditLog: AuditEntryView[];
 }) {
@@ -79,6 +83,7 @@ export function AdminPanel({
       <TabsList>
         <TabsTrigger value="users">Users</TabsTrigger>
         <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        <TabsTrigger value="trackers">Trackers</TabsTrigger>
         <TabsTrigger value="audit">Audit log</TabsTrigger>
       </TabsList>
 
@@ -88,6 +93,10 @@ export function AdminPanel({
 
       <TabsContent value="sessions">
         <SessionsTab initialSessions={initialSessions} />
+      </TabsContent>
+
+      <TabsContent value="trackers">
+        <TrackersTab initialIntegrations={initialIntegrations} />
       </TabsContent>
 
       <TabsContent value="audit">
@@ -416,6 +425,149 @@ function SessionsTab({ initialSessions }: { initialSessions: AdminSessionsPage }
 }
 
 /** Keystrokes are cheap; a request per keystroke is not. */
+/**
+ * Every connected tracker in the instance.
+ *
+ * This is the only place a connection somebody else made is visible, and the
+ * reason it exists: settings are personal, so without this an admin had no way
+ * to find a stale connection belonging to someone who has left. Each row says
+ * whose it is, because a bare Jira address is not an answer to "whose token is
+ * this" for anyone but the person who recognises the address.
+ *
+ * Disconnecting is offered here and nowhere else for someone else's - and it
+ * is all an admin can do with one. Using it is not: that would push estimates
+ * into Jira under their name.
+ */
+function TrackersTab({
+  initialIntegrations,
+}: {
+  initialIntegrations: AdminIntegrationSummary[];
+}) {
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: INTEGRATIONS_KEY,
+    queryFn: async () =>
+      (
+        await api.get<{ integrations: AdminIntegrationSummary[] }>(
+          '/api/admin/integrations',
+        )
+      ).integrations,
+    initialData: initialIntegrations,
+  });
+
+  const remove = useMutation({
+    mutationFn: (integration: AdminIntegrationSummary) =>
+      api.delete(`/api/integrations/${integration.id}`),
+    onSuccess: (_result, integration) => {
+      void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_KEY });
+      toast.success(`Disconnected ${integration.name}`);
+    },
+    onError: (error: unknown) => {
+      toast.error(error instanceof ApiError ? error.message : 'Something went wrong.');
+    },
+  });
+
+  const integrations = query.data ?? [];
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-5">
+        {integrations.length === 0 ? (
+          <EmptyState
+            title="No trackers connected"
+            description="Connections people make in their own settings are listed here."
+          />
+        ) : (
+          <Table className="min-w-[52rem]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tracker</TableHead>
+                <TableHead>Connected by</TableHead>
+                <TableHead>Shared with</TableHead>
+                <TableHead>Last used</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {integrations.map((integration) => (
+                <TableRow key={integration.id}>
+                  <TableCell>
+                    <span className="block min-w-0">
+                      <span className="block truncate font-medium">
+                        {integration.name}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {integration.accountEmail} ·{' '}
+                        {integration.baseUrl.replace(/^https?:\/\//, '')}
+                      </span>
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {integration.ownerName ?? 'Account deleted'}
+                    {integration.ownerEmail ? (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {integration.ownerEmail}
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {integration.teamName ? (
+                      <Badge variant="muted">{integration.teamName}</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">Nobody else</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {integration.lastUsedAt
+                      ? formatRelative(integration.lastUsedAt)
+                      : 'Never'}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={remove.isPending}
+                          aria-label={`Disconnect ${integration.name}`}
+                        >
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Disconnect this tracker?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            &ldquo;{integration.name}&rdquo; belongs to{' '}
+                            {integration.ownerName ?? 'a deleted account'} and its stored
+                            token will be destroyed. Stories already imported stay where
+                            they are; importing more and pushing estimates back through
+                            this connection stops working, for them as well as for you.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            variant="destructive"
+                            onClick={() => remove.mutate(integration)}
+                          >
+                            Disconnect
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function useDebounced<T>(value: T, delayMs: number): T {
   const [settled, setSettled] = React.useState(value);
 

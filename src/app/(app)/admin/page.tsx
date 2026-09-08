@@ -8,6 +8,7 @@ import { GlobalRole } from '@/generated/prisma/enums';
 import { getActor } from '@/lib/api/actor';
 import { prisma } from '@/lib/db';
 import { pageMetadata } from '@/lib/seo';
+import { listAllIntegrations } from '@/lib/services/integration.service';
 import { listSessionsForActor } from '@/lib/services/session.service';
 import { listUsers } from '@/lib/services/user.service';
 import { listSessionsQuerySchema } from '@/lib/validation/session';
@@ -24,12 +25,13 @@ export default async function AdminPage() {
   // Not a redirect: an admin-only page should not confirm that it exists.
   if (actor.globalRole !== GlobalRole.ADMIN) notFound();
 
-  const [users, sessions, counts, auditLog] = await Promise.all([
+  const [users, sessions, integrations, counts, auditLog] = await Promise.all([
     listUsers(actor, { includeGuests: false }),
     listSessionsForActor(
       actor,
       listSessionsQuerySchema.parse({ scope: 'all', pageSize: 50 }),
     ),
+    listAllIntegrations(actor),
     Promise.all([
       prisma.user.count({ where: { isGuest: false } }),
       prisma.team.count(),
@@ -77,6 +79,7 @@ export default async function AdminPage() {
       <AdminPanel
         initialUsers={users}
         initialSessions={{ items: sessions.items, total: sessions.total }}
+        initialIntegrations={integrations}
         currentUserId={actor.id}
         auditLog={auditLog.map((entry) => ({
           id: entry.id,

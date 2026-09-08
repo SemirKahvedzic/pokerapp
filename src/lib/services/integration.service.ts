@@ -44,6 +44,13 @@ export interface IntegrationSummary {
   lastUsedAt: string | null;
 }
 
+/** An integration plus who it belongs to, for the admin page only. */
+export interface AdminIntegrationSummary extends IntegrationSummary {
+  readonly ownerName: string | null;
+  readonly ownerEmail: string | null;
+  readonly teamName: string | null;
+}
+
 function toSummary(record: {
   id: string;
   provider: IntegrationProvider;
@@ -169,20 +176,56 @@ export async function connectIntegration(
   return toSummary(record);
 }
 
+/**
+ * The trackers this person may use: their own, and their teams'.
+ *
+ * An administrator is not special here, though they used to be. Being able to
+ * administer the instance is not a reason for a colleague's Jira token to
+ * appear in your own settings, under a Disconnect button, indistinguishable
+ * from your own connection - and worse, to be selectable in the import dialog,
+ * where every estimate pushed back would land in Jira's history under their
+ * name. Oversight of every connection lives on the admin page instead, where
+ * each row says whose it is.
+ */
 export async function listIntegrations(actor: Actor): Promise<IntegrationSummary[]> {
   const records = await prisma.integration.findMany({
-    where: isAdmin(actor)
-      ? {}
-      : {
-          OR: [
-            { ownerId: actor.id },
-            { team: { members: { some: { userId: actor.id } } } },
-          ],
-        },
+    where: {
+      OR: [{ ownerId: actor.id }, { team: { members: { some: { userId: actor.id } } } }],
+    },
     orderBy: { createdAt: 'desc' },
   });
 
   return records.map(toSummary);
+}
+
+/**
+ * Every connection in the instance, for the admin page.
+ *
+ * Carries the owner so a row can be attributed. Still no token, masked or
+ * otherwise - `toSummary` never returns one and this is not the place to
+ * start.
+ */
+export async function listAllIntegrations(
+  actor: Actor,
+): Promise<AdminIntegrationSummary[]> {
+  if (!isAdmin(actor)) {
+    throw new ForbiddenError('Only an administrator can see every tracker.');
+  }
+
+  const records = await prisma.integration.findMany({
+    orderBy: { createdAt: 'desc' },
+    include: {
+      owner: { select: { name: true, email: true } },
+      team: { select: { name: true } },
+    },
+  });
+
+  return records.map((record) => ({
+    ...toSummary(record),
+    ownerName: record.owner?.name ?? null,
+    ownerEmail: record.owner?.email ?? null,
+    teamName: record.team?.name ?? null,
+  }));
 }
 
 export async function disconnectIntegration(actor: Actor, id: string): Promise<void> {
@@ -219,9 +262,16 @@ async function resolveIntegration(actor: Actor, id: string) {
   if (!record) throw new NotFoundError('That integration could not be found.');
   if (!record.isActive) throw new ConflictError('That integration is disabled.');
 
+  /*
+   * Owner or team member. An admin is deliberately not exempt: using someone
+   * else's connection writes to Jira as them, and no amount of local authority
+   * makes that anything other than confusing in the tracker's history. Admins
+   * can still see and disconnect any of them - see `listAllIntegrations` and
+   * `disconnectIntegration` - they just cannot act through one.
+   */
   const context = await teamAuthContext(actor, record.teamId);
   const isMember = context.membershipRole !== null || record.ownerId === actor.id;
-  if (!isAdmin(actor) && !isMember) {
+  if (!isMember) {
     throw new ForbiddenError('You do not have access to that integration.');
   }
 

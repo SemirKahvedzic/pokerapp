@@ -187,6 +187,14 @@ counter and logs, rather than taking the app down.
   tokens are never returned by any endpoint.
 - **`ENCRYPTION_KEY`** must be a base64 32-byte key. The environment validator
   rejects anything else at startup rather than writing unreadable tokens.
+- **Whose tracker is whose.** A connection belongs to the person who made it,
+  and to their team if they chose one. `/api/integrations` and the settings
+  page list only those, administrators included, and using a connection is
+  owner-or-team-member only: acting through someone else's token writes to
+  Jira under their name, and no amount of local authority makes that anything
+  but confusing in the tracker's own history. An administrator can see every
+  connection and disconnect any of them from Admin → Trackers, where each row
+  is attributed - see `tests/integration/integration-access.test.ts`.
 
 ---
 
