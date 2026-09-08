@@ -3,7 +3,12 @@ import type { Prisma } from '@/generated/prisma/client';
 
 import { NotFoundError } from '../api/errors';
 import type { PrismaTransaction } from '../db';
-import { REALTIME_CHANNEL, type SessionEventPayloads } from './events';
+import {
+  REACTION_CHANNEL,
+  REALTIME_CHANNEL,
+  type Reaction,
+  type SessionEventPayloads,
+} from './events';
 
 /**
  * Appending to the session event log.
@@ -32,6 +37,29 @@ import { REALTIME_CHANNEL, type SessionEventPayloads } from './events';
  * data. That sidesteps the 8000-byte NOTIFY limit entirely and means a
  * listener always reads the authoritative row rather than a copy.
  */
+
+/**
+ * Send a reaction, which is not an event.
+ *
+ * No sequence number, no row, no transaction: the notification *is* the
+ * delivery. Anyone listening right now sees it and nobody else ever will,
+ * which is the whole idea - see the note beside `REACTION_CHANNEL`.
+ *
+ * Deliberately outside `appendSessionEvent`: putting a reaction in the event
+ * log would give it a seq, and a seq means replay, and replay means somebody
+ * reconnecting gets a burst of emoji from ten minutes ago.
+ */
+export async function publishReaction(
+  db: PrismaTransaction,
+  input: { sessionId: string; reaction: Reaction },
+): Promise<void> {
+  await db.$executeRaw`
+    SELECT pg_notify(
+      ${REACTION_CHANNEL},
+      ${JSON.stringify(input)}
+    )
+  `;
+}
 
 export interface AppendEventInput<T extends SessionEventType> {
   readonly sessionId: string;

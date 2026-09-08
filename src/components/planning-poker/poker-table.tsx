@@ -33,7 +33,14 @@ export function PokerTable({ snapshot }: PokerTableProps) {
   const voters = participants.filter((participant) => participant.role !== 'OBSERVER');
 
   const voteCount = currentRound?.voteCount ?? 0;
-  const eligible = currentRound?.eligibleVoterCount ?? voters.length;
+  /*
+   * Never fewer than the votes already in: presence decays while a round is
+   * open, so a room where six people voted and then closed their laptops
+   * reports one eligible voter and reads "6 of 1 voted" - and hands Progress a
+   * value of 600, which Radix rejects outright. Somebody who has voted was
+   * eligible when they did.
+   */
+  const eligible = Math.max(currentRound?.eligibleVoterCount ?? voters.length, voteCount);
   const everyoneVoted = eligible > 0 && voteCount >= eligible;
 
   /**

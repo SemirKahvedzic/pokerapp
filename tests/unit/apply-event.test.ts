@@ -40,6 +40,7 @@ function snapshot(overrides: Partial<SessionSnapshotDto> = {}): SessionSnapshotD
       anonymousVoting: false,
       allowGuests: true,
       pushEstimates: false,
+      view: 'STANDARD',
       hasPassword: false,
       timerMode: 'COUNT_UP',
       perStorySeconds: null,
@@ -115,6 +116,7 @@ function snapshot(overrides: Partial<SessionSnapshotDto> = {}): SessionSnapshotD
       canManageStories: true,
       canModerate: true,
     },
+    reactionsEnabled: true,
     seq: 10,
     ...overrides,
   };

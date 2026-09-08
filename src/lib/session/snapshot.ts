@@ -17,6 +17,7 @@ import {
 import type { Prisma } from '@/generated/prisma/client';
 
 import { prisma } from '../db';
+import { reactionsSupported } from '../realtime/subscriber';
 import type {
   ParticipantDto,
   SessionHeaderDto,
@@ -167,6 +168,7 @@ function toSettings(session: SessionWithRelations): SessionSettingsDto {
     anonymousVoting: session.anonymousVoting,
     allowGuests: session.allowGuests,
     pushEstimates: session.pushEstimates,
+    view: session.view,
     // Never expose the hash itself, only whether one is set.
     hasPassword: session.passwordHash !== null,
     timerMode: session.timerMode,
@@ -302,6 +304,9 @@ export function buildSnapshot(
     roundHistory,
     phase,
     viewer,
+    // A host capability rather than a session setting: reactions ride the
+    // notification itself, so a deployment that polls cannot deliver them.
+    reactionsEnabled: reactionsSupported(),
     seq: session.eventSeq,
   };
 }

@@ -58,6 +58,7 @@ async function makeSession(moderatorId: string): Promise<string> {
       anonymousVoting: false,
       allowGuests: true,
       pushEstimates: true,
+      view: 'STANDARD',
       timerMode: 'COUNT_UP',
       perStorySeconds: null,
     },

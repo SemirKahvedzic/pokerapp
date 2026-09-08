@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   EstimationScaleType,
   ParticipantRole,
@@ -22,6 +24,7 @@ import {
   canDeleteSession,
   canJoinSession,
   canModerateSession,
+  canSendReaction,
   canStartSession,
   canUpdateSession,
   canViewSession,
@@ -31,7 +34,10 @@ import {
 import { generateSessionCode } from '../auth/session-code';
 import { prisma } from '../db';
 import { resolveScaleValues } from '../estimation/scales';
-import { appendSessionEvent } from '../realtime/publisher';
+import type { AuthenticatedActor } from '../api/actor';
+
+import { appendSessionEvent, publishReaction } from '../realtime/publisher';
+import { reactionsSupported } from '../realtime/subscriber';
 import type { SessionSnapshotDto } from '../session/dto';
 import {
   buildSnapshot,
@@ -118,6 +124,7 @@ export async function createSession(
         anonymousVoting: input.anonymousVoting,
         allowGuests: input.allowGuests,
         pushEstimates: input.pushEstimates,
+        view: input.view,
         timerMode: input.timerMode,
         perStorySeconds: input.perStorySeconds ?? null,
         // The creator is a moderator from the outset, so the room is usable
@@ -449,6 +456,7 @@ export async function updateSession(
         ...(input.pushEstimates !== undefined
           ? { pushEstimates: input.pushEstimates }
           : {}),
+        ...(input.view !== undefined ? { view: input.view } : {}),
         ...(input.anonymousVoting !== undefined
           ? { anonymousVoting: input.anonymousVoting }
           : {}),
@@ -539,6 +547,52 @@ export async function updateTimer(
   });
 
   return buildSnapshot(await loadSessionRecord({ id: sessionId }), actor);
+}
+
+/**
+ * Send a reaction to the room.
+ *
+ * Nothing is written down - see `publishReaction`. The session is loaded only
+ * to answer two questions: may this person react, and is the person they are
+ * aiming at actually at the table. The second matters because an emoji
+ * carrying a name and a target is the one thing here that could be aimed at
+ * somebody who is not in the room to see it.
+ */
+export async function sendReaction(
+  actor: AuthenticatedActor,
+  sessionId: string,
+  input: { emoji: string; toUserId: string | null },
+): Promise<void> {
+  if (!reactionsSupported()) {
+    throw new ConflictError(
+      'Reactions are unavailable on this deployment: they need a direct ' +
+        'database connection, and this instance is polling for updates.',
+    );
+  }
+
+  const session = await loadSessionRecord({ id: sessionId });
+  if (!canSendReaction(actor, toAuthContext(session, actor.id))) {
+    throw new ForbiddenError('Only someone in this session can react.');
+  }
+
+  if (
+    input.toUserId !== null &&
+    !session.participants.some((participant) => participant.userId === input.toUserId)
+  ) {
+    throw new NotFoundError('That person is not in this session.');
+  }
+
+  await publishReaction(prisma, {
+    sessionId,
+    reaction: {
+      id: randomUUID(),
+      emoji: input.emoji,
+      fromUserId: actor.id,
+      fromName: actor.name,
+      toUserId: input.toUserId,
+      sentAt: new Date().toISOString(),
+    },
+  });
 }
 
 export async function completeSession(

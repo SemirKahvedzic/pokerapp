@@ -5,8 +5,11 @@ import * as React from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { UserAvatar } from '@/components/ui/avatar';
+import type { LiveReaction } from '@/hooks/use-session-stream';
 import type { ParticipantDto, PresenceStatus } from '@/lib/session/dto';
 import { cn } from '@/lib/utils';
+
+import { ReactionBurst, ReactionTray } from './reactions';
 
 /**
  * Who is in the room, what state they are in, and - after the reveal - what
@@ -25,7 +28,12 @@ const PRESENCE_DOT: Record<PresenceStatus, string> = {
   offline: 'bg-muted-foreground/50',
 };
 
-function PresenceDot({ presence }: { presence: PresenceStatus }) {
+/**
+ * Exported so the round-table layout shows presence the same way, with the
+ * same three states - a hand-rolled online/offline dot elsewhere would lose
+ * "reconnecting", which is the one worth seeing.
+ */
+export function PresenceDot({ presence }: { presence: PresenceStatus }) {
   return (
     <span
       className={cn(
@@ -44,6 +52,14 @@ export interface ParticipantListProps {
   revealedValues?: ReadonlyMap<string, string>;
   revealed: boolean;
   currentUserId: string;
+  /**
+   * Reactions currently on screen. Absent when the deployment cannot deliver
+   * them, which is also when the tray is not offered - an avatar that opens an
+   * empty promise is worse than an avatar that does nothing.
+   */
+  reactions?: readonly LiveReaction[];
+  /** Needed to send one; without it the list is read-only. */
+  sessionId?: string;
 }
 
 export function ParticipantList({
@@ -51,6 +67,8 @@ export function ParticipantList({
   revealedValues,
   revealed,
   currentUserId,
+  reactions,
+  sessionId,
 }: ParticipantListProps) {
   const voters = participants.filter((p) => p.role !== 'OBSERVER');
   const observers = participants.filter((p) => p.role === 'OBSERVER');
@@ -69,6 +87,10 @@ export function ParticipantList({
               revealed={revealed}
               value={revealedValues?.get(participant.user.id) ?? null}
               isSelf={participant.user.id === currentUserId}
+              sessionId={sessionId}
+              reactions={reactions?.filter(
+                (reaction) => reaction.toUserId === participant.user.id,
+              )}
             />
           ))}
         </ul>
@@ -87,6 +109,10 @@ export function ParticipantList({
                 revealed={revealed}
                 value={null}
                 isSelf={participant.user.id === currentUserId}
+                sessionId={sessionId}
+                reactions={reactions?.filter(
+                  (reaction) => reaction.toUserId === participant.user.id,
+                )}
               />
             ))}
           </ul>
@@ -101,11 +127,15 @@ function ParticipantRow({
   revealed,
   value,
   isSelf,
+  sessionId,
+  reactions,
 }: {
   participant: ParticipantDto;
   revealed: boolean;
   value: string | null;
   isSelf: boolean;
+  sessionId?: string;
+  reactions?: readonly LiveReaction[];
 }) {
   const isObserver = participant.role === 'OBSERVER';
   const isModerator = participant.role === 'MODERATOR';
@@ -118,12 +148,39 @@ function ParticipantRow({
       )}
     >
       <div className="relative shrink-0">
-        <UserAvatar
-          name={participant.user.name}
-          image={participant.user.image}
-          className="size-8"
-        />
+        {/*
+          The avatar is the target as well as the picture: clicking somebody is
+          how you aim an emoji at them, which needs no extra affordance and no
+          extra row. Reactions are unavailable without a session id, so the
+          avatar is then exactly what it was before.
+        */}
+        {sessionId ? (
+          <ReactionTray
+            sessionId={sessionId}
+            toUserId={participant.user.id}
+            toName={participant.user.name}
+          >
+            <button
+              type="button"
+              aria-label={`Send a reaction to ${participant.user.name}`}
+              className="rounded-full transition-transform hover:scale-105"
+            >
+              <UserAvatar
+                name={participant.user.name}
+                image={participant.user.image}
+                className="size-8"
+              />
+            </button>
+          </ReactionTray>
+        ) : (
+          <UserAvatar
+            name={participant.user.name}
+            image={participant.user.image}
+            className="size-8"
+          />
+        )}
         <PresenceDot presence={participant.presence} />
+        <ReactionBurst reactions={reactions ?? []} />
       </div>
 
       <div className="min-w-0 flex-1">

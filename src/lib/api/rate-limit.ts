@@ -31,6 +31,11 @@ export const RATE_LIMITS = {
   vote: { limit: 120, windowSeconds: 60 },
   mutation: { limit: 240, windowSeconds: 60 },
   heartbeat: { limit: 120, windowSeconds: 60 },
+  /**
+   * Loose enough that a room celebrating a consensus is not throttled, tight
+   * enough that one person cannot fill everybody's screen with emoji.
+   */
+  reaction: { limit: 60, windowSeconds: 60 },
   export: { limit: 10, windowSeconds: 60 },
   integration: { limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitRule>;

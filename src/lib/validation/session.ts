@@ -4,10 +4,39 @@ import {
   EstimationScaleType,
   ParticipantRole,
   SessionStatus,
+  SessionView,
   TimerMode,
 } from '@/generated/prisma/enums';
 
 import { CUSTOM_SCALE_LIMITS, normalizeCustomValues } from '../estimation/scales';
+
+/**
+ * A session password, or none - where a blank field counts as none.
+ *
+ * An `<input>` that has been focused and left alone holds `''`, not
+ * `undefined`. With `min(4).optional()` that empty string was neither absent
+ * nor valid: clicking into the optional password field and typing nothing made
+ * the form unsubmittable and the resolver sent the moderator straight back to
+ * the field they had deliberately left blank.
+ *
+ * So blank means absent, which is the same rule `stripBlanks` applies to a
+ * blank environment variable. The minimum still holds for anything actually
+ * typed - this is about "nothing", not about letting "ab" through.
+ */
+const optionalSessionPassword = z
+  .string()
+  .trim()
+  // Whitespace is not a password either, and trimming first means "   " and
+  // "" reach the same place.
+  .transform((value) => (value === '' ? null : value))
+  .refine((value) => value === null || value.length >= 4, {
+    message: 'A session password must be at least 4 characters',
+  })
+  .refine((value) => value === null || value.length <= 72, {
+    message: 'A session password can be at most 72 characters',
+  })
+  .nullable()
+  .optional();
 
 export const sessionNameSchema = z
   .string()
@@ -32,13 +61,14 @@ const baseSessionFields = {
   scaleType: z.enum(EstimationScaleType).default(EstimationScaleType.FIBONACCI),
   customScaleValues: customScaleValuesSchema.optional(),
   /** Sent in plain text over HTTPS and hashed before storage. */
-  password: z.string().min(4).max(72).optional().nullable(),
+  password: optionalSessionPassword,
   autoReveal: z.boolean().default(true),
   allowObservers: z.boolean().default(true),
   anonymousVoting: z.boolean().default(false),
   allowGuests: z.boolean().default(true),
   /** Off by default: writing into someone's backlog is opt-in. */
   pushEstimates: z.boolean().default(false),
+  view: z.enum(SessionView).default(SessionView.STANDARD),
   timerMode: z.enum(TimerMode).default(TimerMode.COUNT_UP),
   perStorySeconds: z.number().int().min(15).max(3600).optional().nullable(),
 };
@@ -77,10 +107,11 @@ export const updateSessionSchema = z
     anonymousVoting: z.boolean().optional(),
     allowGuests: z.boolean().optional(),
     pushEstimates: z.boolean().optional(),
+    view: z.enum(SessionView).optional(),
     timerMode: z.enum(TimerMode).optional(),
     perStorySeconds: z.number().int().min(15).max(3600).nullable().optional(),
     /** null clears the password, undefined leaves it untouched. */
-    password: z.string().min(4).max(72).nullable().optional(),
+    password: optionalSessionPassword,
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Nothing to update',

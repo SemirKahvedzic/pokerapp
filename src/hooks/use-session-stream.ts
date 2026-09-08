@@ -4,7 +4,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '@/lib/api/client';
-import type { AnySessionEvent } from '@/lib/realtime/events';
+import type { AnySessionEvent, Reaction } from '@/lib/realtime/events';
 import { HEARTBEAT_INTERVAL_MS } from '@/lib/realtime/presence';
 import { applyEvent } from '@/lib/session/apply-event';
 import type { SessionSnapshotDto } from '@/lib/session/dto';
@@ -29,6 +29,25 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'of
 const FAILURES_BEFORE_BACKOFF = 3;
 const MAX_BACKOFF_MS = 30_000;
 
+/**
+ * How long a reaction stays on screen, and how many can be at once.
+ *
+ * Reactions arrive on the stream but are not events: they carry no `seq`, are
+ * never replayed, and hold no state worth keeping. So they live here in local
+ * state with a timer, and the cap means a room that discovers the tray cannot
+ * bury the cards under emoji.
+ *
+ * The lifetime outlasts the animation rather than the other way round: the
+ * emoji flies across the table, sits on the person it was aimed at for three
+ * seconds and fades, and unmounting it any earlier would snatch it off the
+ * screen mid-flight.
+ */
+const REACTION_LIFETIME_MS = 6000;
+const MAX_LIVE_REACTIONS = 12;
+
+/** How many distinct places there are around one avatar. */
+const PILE_SLOTS = 8;
+
 export function sessionQueryKey(sessionId: string): readonly unknown[] {
   return ['session', sessionId];
 }
@@ -40,17 +59,32 @@ function readSnapshot(
   return queryClient.getQueryData<SessionSnapshotDto>(sessionQueryKey(sessionId));
 }
 
+/**
+ * A reaction on screen, with the place in the pile it was given on arrival.
+ *
+ * The slot is assigned once, when the reaction turns up, and never
+ * recalculated. Deriving it from the position in this array instead would look
+ * identical until the first one expired - at which point every emoji still on
+ * screen would jump one place along.
+ */
+export interface LiveReaction extends Reaction {
+  readonly slot: number;
+}
+
 export interface UseSessionStreamResult {
   snapshot: SessionSnapshotDto | undefined;
   status: ConnectionStatus;
   isLoading: boolean;
   error: Error | null;
   refresh: () => Promise<void>;
+  /** The reactions still on screen, oldest first. */
+  reactions: readonly LiveReaction[];
 }
 
 export function useSessionStream(sessionId: string): UseSessionStreamResult {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [reactions, setReactions] = useState<readonly LiveReaction[]>([]);
 
   const query = useQuery({
     queryKey: sessionQueryKey(sessionId),
@@ -124,6 +158,42 @@ export function useSessionStream(sessionId: string): UseSessionStreamResult {
       }
     };
 
+    /*
+     * Reaction frames deliberately carry no `id:`, so they never advance
+     * `Last-Event-ID` and cannot be confused with events. They are also not
+     * in NAMED_EVENTS, which is why they need a listener of their own rather
+     * than falling into `handleEvent` - which would look for a `seq` that is
+     * not there.
+     */
+    const handleReaction = (raw: MessageEvent<string>) => {
+      let reaction: Reaction;
+      try {
+        reaction = JSON.parse(raw.data) as Reaction;
+      } catch {
+        // A reaction we cannot read is a reaction nobody misses.
+        return;
+      }
+
+      setReactions((current) => {
+        /*
+         * Five people throwing the same emoji at one person should read as five
+         * of them piled around that avatar, not as one emoji with four hidden
+         * underneath it. The slot is the count already aimed there.
+         */
+        const aimedThere = current.filter(
+          (entry) => entry.toUserId === reaction.toUserId,
+        ).length;
+
+        const live: LiveReaction = { ...reaction, slot: aimedThere % PILE_SLOTS };
+        return [...current, live].slice(-MAX_LIVE_REACTIONS);
+      });
+
+      window.setTimeout(() => {
+        if (disposed) return;
+        setReactions((current) => current.filter((entry) => entry.id !== reaction.id));
+      }, REACTION_LIFETIME_MS);
+    };
+
     const open = () => {
       if (disposed) return;
 
@@ -142,6 +212,7 @@ export function useSessionStream(sessionId: string): UseSessionStreamResult {
       for (const type of NAMED_EVENTS) {
         source.addEventListener(type, handleEvent as EventListener);
       }
+      source.addEventListener('reaction', handleReaction as EventListener);
 
       source.onerror = () => {
         if (disposed) return;
@@ -210,6 +281,7 @@ export function useSessionStream(sessionId: string): UseSessionStreamResult {
     isLoading: query.isLoading,
     error: query.error,
     refresh,
+    reactions,
   };
 }
 

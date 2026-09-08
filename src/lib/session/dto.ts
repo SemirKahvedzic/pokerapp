@@ -3,6 +3,7 @@ import type {
   ParticipantRole,
   RoundState,
   SessionStatus,
+  SessionView,
   StoryPriority,
   StoryStatus,
   TimerMode,
@@ -107,6 +108,8 @@ export interface SessionSettingsDto {
   readonly allowGuests: boolean;
   /** Write agreed estimates back to the tracker when the session finishes. */
   readonly pushEstimates: boolean;
+  /** Which layout the room renders. Cosmetic; voting is identical. */
+  readonly view: SessionView;
   readonly hasPassword: boolean;
   readonly timerMode: TimerMode;
   readonly perStorySeconds: number | null;
@@ -153,6 +156,12 @@ export interface SessionSnapshotDto {
   readonly phase: EstimationPhase;
   /** Permissions for the viewer, so the UI renders only what they may do. */
   readonly viewer: ViewerDto;
+  /**
+   * Whether this deployment can deliver reactions - a property of the host,
+   * not of the session. It travels with the snapshot because the room is what
+   * needs to know, and a tray that cannot send anything is worse than none.
+   */
+  readonly reactionsEnabled: boolean;
   /** Latest event sequence reflected in this snapshot. */
   readonly seq: number;
 }

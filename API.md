@@ -73,6 +73,7 @@ Sign-in uses the Auth.js `password` provider, or `guest` with
 | `POST`   | `/api/sessions/:id/join`      | `{role?, password?}`                                                                                                                        |
 | `POST`   | `/api/sessions/:id/leave`     | `204`                                                                                                                                       |
 | `POST`   | `/api/sessions/:id/heartbeat` | Presence ping, every 10 s                                                                                                                   |
+| `POST`   | `/api/sessions/:id/reaction`  | `{emoji, toUserId?}` → 204. Ephemeral: handed to whoever is connected and never stored. 409 where the deployment cannot deliver them        |
 | `POST`   | `/api/sessions/:id/start`     | Moderator. `DRAFT → ACTIVE`                                                                                                                 |
 | `POST`   | `/api/sessions/:id/complete`  | Moderator. Computes and freezes the result                                                                                                  |
 | `POST`   | `/api/sessions/:id/timer`     | `{action: start\|pause\|reset}`                                                                                                             |
@@ -241,6 +242,7 @@ with `Retry-After`.
 | `session:join`, `session:lookup` | 20 / 5 min |
 | `session:vote`                   | 120 / min  |
 | `session:heartbeat`              | 120 / min  |
+| `session:reaction`               | 60 / min   |
 | Other mutations                  | 240 / min  |
 | `session:export`                 | 10 / min   |
 | `integration:*`                  | 60 / min   |

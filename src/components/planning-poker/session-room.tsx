@@ -39,6 +39,7 @@ import { ImportIssuesDialog } from './import-issues-dialog';
 import { ConsensusPanel } from './consensus-panel';
 import { ParticipantList } from './participant-list';
 import { PokerTable } from './poker-table';
+import { SessionTable } from './session-table';
 import { RevealPanel } from './reveal-panel';
 import { SessionControls } from './session-controls';
 import { SessionTimer } from './session-timer';
@@ -55,7 +56,7 @@ import { VotePanel } from './vote-panel';
 
 export function SessionRoom({ sessionId }: { sessionId: string }) {
   const router = useRouter();
-  const { snapshot, status, isLoading, error } = useSessionStream(sessionId);
+  const { snapshot, status, isLoading, error, reactions } = useSessionStream(sessionId);
   const actions = useSessionActions(sessionId, {
     pushEstimatesOnComplete: snapshot?.settings.pushEstimates ?? false,
   });
@@ -145,6 +146,18 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
         <ParticipantList
           participants={snapshot.participants}
           revealedValues={revealedValues}
+          {...(snapshot.reactionsEnabled
+            ? {
+                sessionId,
+                /*
+                 * The tray goes wherever there is an avatar, but a reaction is
+                 * drawn once. At the round table the seat is where it lands,
+                 * and this list is on screen at the same time - passing the
+                 * reactions here as well showed every emoji twice.
+                 */
+                ...(snapshot.settings.view === 'TABLE' ? {} : { reactions }),
+              }
+            : {})}
           revealed={revealed}
           currentUserId={viewer.userId}
         />
@@ -317,7 +330,22 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
             />
           )}
 
-          {currentStory ? <PokerTable snapshot={snapshot} /> : null}
+          {/*
+            The layout was chosen when the session was created and does not
+            change while it runs: moving every card on every screen mid-vote
+            is not a preference, it is a distraction.
+          */}
+          {currentStory ? (
+            snapshot.settings.view === 'TABLE' ? (
+              <SessionTable
+                snapshot={snapshot}
+                sessionId={sessionId}
+                reactions={reactions}
+              />
+            ) : (
+              <PokerTable snapshot={snapshot} />
+            )
+          ) : null}
 
           {revealed && currentRound?.statistics ? (
             <RevealPanel

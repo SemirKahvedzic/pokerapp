@@ -1,7 +1,13 @@
 import { Client } from 'pg';
 
 import { directDatabaseUrl, env } from '../env';
-import { isRealtimeNotification, REALTIME_CHANNEL } from './events';
+import {
+  isReactionNotification,
+  isRealtimeNotification,
+  REACTION_CHANNEL,
+  REALTIME_CHANNEL,
+  type Reaction,
+} from './events';
 import { inspectListenEndpoint, looksLikeTransactionPooler } from './pooler-detection';
 
 /**
@@ -16,14 +22,24 @@ import { inspectListenEndpoint, looksLikeTransactionPooler } from './pooler-dete
  * or duplicated notification can only affect latency, never correctness. That
  * property is what allows the poll fallback below to be a drop-in replacement
  * on hosts where a session-level connection is not available.
+ *
+ * REACTIONS ARE THE ONE EXCEPTION, and they prove the rule rather than break
+ * it. A reaction has no row to go and read, so its notification carries the
+ * payload and a lost notification loses the reaction. That is acceptable for
+ * an emoji and would not be for a vote - which is why votes are events and
+ * reactions are not. It also means reactions are unavailable in poll mode,
+ * where there is no notification at all: `reactionsSupported()` reports that
+ * rather than leaving a button that quietly does nothing.
  */
 
 type WakeCallback = () => void;
+type ReactionCallback = (reaction: Reaction) => void;
 
 class RealtimeSubscriber {
   private client: Client | null = null;
   private connecting: Promise<void> | null = null;
   private readonly listeners = new Map<string, Set<WakeCallback>>();
+  private readonly reactionListeners = new Map<string, Set<ReactionCallback>>();
   private reconnectDelayMs = 500;
   private closed = false;
 
@@ -45,6 +61,27 @@ class RealtimeSubscriber {
     };
   }
 
+  async subscribeReactions(
+    sessionId: string,
+    onReaction: ReactionCallback,
+  ): Promise<() => void> {
+    let callbacks = this.reactionListeners.get(sessionId);
+    if (!callbacks) {
+      callbacks = new Set();
+      this.reactionListeners.set(sessionId, callbacks);
+    }
+    callbacks.add(onReaction);
+
+    await this.ensureConnected();
+
+    return () => {
+      const current = this.reactionListeners.get(sessionId);
+      if (!current) return;
+      current.delete(onReaction);
+      if (current.size === 0) this.reactionListeners.delete(sessionId);
+    };
+  }
+
   private async ensureConnected(): Promise<void> {
     if (this.client !== null) return;
     if (this.connecting !== null) return this.connecting;
@@ -62,7 +99,7 @@ class RealtimeSubscriber {
     });
 
     client.on('notification', (message) => {
-      if (message.channel !== REALTIME_CHANNEL || !message.payload) return;
+      if (!message.payload) return;
 
       let parsed: unknown;
       try {
@@ -70,10 +107,20 @@ class RealtimeSubscriber {
       } catch {
         return;
       }
-      if (!isRealtimeNotification(parsed)) return;
 
-      for (const callback of this.listeners.get(parsed.sessionId) ?? []) {
-        callback();
+      if (message.channel === REALTIME_CHANNEL) {
+        if (!isRealtimeNotification(parsed)) return;
+        for (const callback of this.listeners.get(parsed.sessionId) ?? []) {
+          callback();
+        }
+        return;
+      }
+
+      if (message.channel === REACTION_CHANNEL) {
+        if (!isReactionNotification(parsed)) return;
+        for (const callback of this.reactionListeners.get(parsed.sessionId) ?? []) {
+          callback(parsed.reaction);
+        }
       }
     });
 
@@ -88,6 +135,7 @@ class RealtimeSubscriber {
 
     await client.connect();
     await client.query(`LISTEN "${REALTIME_CHANNEL}"`);
+    await client.query(`LISTEN "${REACTION_CHANNEL}"`);
 
     this.client = client;
     this.reconnectDelayMs = 500;
@@ -101,11 +149,13 @@ class RealtimeSubscriber {
 
     // Wake every open stream: notifications may have been missed while the
     // connection was down, and each stream re-reads from its own cursor.
+    // Reactions get no such treatment - anything sent while the connection
+    // was down is simply gone, and nothing can reconstruct it.
     for (const callbacks of this.listeners.values()) {
       for (const callback of callbacks) callback();
     }
 
-    if (this.listeners.size === 0) return;
+    if (this.listeners.size === 0 && this.reactionListeners.size === 0) return;
 
     const delay = this.reconnectDelayMs;
     this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, 30_000);
@@ -122,6 +172,7 @@ class RealtimeSubscriber {
   async close(): Promise<void> {
     this.closed = true;
     this.listeners.clear();
+    this.reactionListeners.clear();
     const client = this.client;
     this.client = null;
     if (client) await client.end();
@@ -226,6 +277,31 @@ export async function createWakeSource(sessionId: string): Promise<WakeSource> {
       unsubscribe();
     },
   };
+}
+
+/**
+ * Whether this deployment can deliver reactions at all.
+ *
+ * They ride the notification itself, so they need a real LISTEN connection.
+ * Reported to the client so the tray is absent rather than broken where the
+ * answer is no.
+ */
+export function reactionsSupported(): boolean {
+  return effectiveRealtimeMode() === 'notify';
+}
+
+/**
+ * A reaction source for one session, or nothing at all in poll mode.
+ *
+ * Returns a no-op unsubscribe when reactions cannot be delivered, so callers
+ * do not have to branch on the mode themselves.
+ */
+export async function subscribeToReactions(
+  sessionId: string,
+  onReaction: (reaction: Reaction) => void,
+): Promise<() => void> {
+  if (!reactionsSupported()) return () => {};
+  return subscriber().subscribeReactions(sessionId, onReaction);
 }
 
 /** Fallback for hosts that cannot hold a session-level connection. */

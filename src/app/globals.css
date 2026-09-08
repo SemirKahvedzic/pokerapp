@@ -306,6 +306,81 @@
   }
 }
 
+/**
+ * A reaction crossing the table.
+ *
+ * The from, mid and to positions arrive as custom properties because only the
+ * component knows where the two seats are; the arc is a real midpoint lifted
+ * off the straight line, computed there rather than guessed here.
+ *
+ * The shape of the timing is the point: a short flight, then three seconds
+ * sitting on the person it was aimed at, then gone. It lands and lingers
+ * rather than sailing past.
+ */
+@keyframes reaction-fly {
+  0% {
+    left: var(--fly-from-x);
+    top: var(--fly-from-y);
+    opacity: 0;
+    scale: 0.6;
+  }
+  6% {
+    opacity: 1;
+    scale: 1;
+  }
+  /* Mid-flight, over the felt. */
+  9% {
+    left: var(--fly-mid-x);
+    top: var(--fly-mid-y);
+    scale: 1.25;
+  }
+  13% {
+    left: calc(var(--fly-to-x) + var(--fly-dx));
+    top: calc(var(--fly-to-y) + var(--fly-dy));
+    scale: 1.15;
+  }
+  /* Landed on its own spot in the pile, and there for four and a half seconds. */
+  16%,
+  94% {
+    left: calc(var(--fly-to-x) + var(--fly-dx));
+    top: calc(var(--fly-to-y) + var(--fly-dy));
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    left: calc(var(--fly-to-x) + var(--fly-dx));
+    top: calc(var(--fly-to-y) + var(--fly-dy));
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+/*
+ * The same rhythm as the flight, for the layout that has no table to cross:
+ * the emoji appears on the person it was aimed at, stays there for three
+ * seconds, and goes. It drifts a little while it waits so it does not read as
+ * a static badge.
+ */
+@keyframes reaction-float {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+  8% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.15);
+  }
+  10%,
+  94% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) scale(0.9);
+  }
+}
+
 @keyframes vote-pop {
   0% {
     transform: translateY(0) scale(1);
@@ -337,6 +412,48 @@
     /* iOS paints a grey box over anything tappable for ~300ms. The app has
        its own pressed states, and the two together read as a glitch. */
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /*
+   * A reaction someone threw across the table.
+   *
+   * The animation is behind `no-preference` rather than relying on the
+   * reduced-motion rule further down, which neutralises every animation to
+   * 0.01ms - that would run this one to its final frame, opacity zero, and
+   * the emoji would never be seen at all. Somebody waving is information, not
+   * decoration, so with reduced motion it simply appears and then goes when
+   * its few seconds are up.
+   */
+  .reaction-float {
+    opacity: 1;
+  }
+
+  /*
+   * Without the flight, a reaction still has to be somewhere: on the person it
+   * was aimed at. So the resting position is the default and the animation
+   * only adds the journey - which is also what makes the reduced-motion case
+   * correct rather than blank.
+   */
+  .reaction-fly {
+    /*
+     * The pile offset defaults to nothing, so a reaction with no slot - the
+     * first one aimed at somebody - lands square on them.
+     */
+    --fly-dx: 0px;
+    --fly-dy: 0px;
+    left: calc(var(--fly-to-x) + var(--fly-dx));
+    top: calc(var(--fly-to-y) + var(--fly-dy));
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .reaction-float {
+      animation: reaction-float 5.8s ease-out forwards;
+    }
+
+    .reaction-fly {
+      animation: reaction-fly 5.8s cubic-bezier(0.4, 0, 0.5, 1) forwards;
+    }
   }
 
   /* Numbers that sit in columns or tick upward must not jitter. */

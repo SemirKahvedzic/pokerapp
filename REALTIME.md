@@ -75,6 +75,32 @@ wakes on a timer as well as on `NOTIFY`. So a dropped, duplicated or delayed
 notification can only affect **latency**, never correctness. That property is
 what lets the poll fallback be a drop-in replacement.
 
+## Reactions are the exception
+
+Everything above rests on one rule: a notification is a pointer, and the
+stream reads the authoritative row. Reactions break that rule, and they are
+the only thing that does.
+
+An emoji thrown across the table has no row. `publishReaction` fires
+`pg_notify` on a channel of its own with the payload inside it, the
+subscriber hands it to the open streams, and each stream writes a frame
+**with no `id:`** - so it never advances `Last-Event-ID` and cannot be
+mistaken for an event. Nothing is stored, nothing is replayed, and somebody
+who arrives a minute later never knows it happened.
+
+Three consequences, all deliberate:
+
+- **A lost notification loses the reaction.** Acceptable for a wave, absurd
+  for a vote - which is precisely why votes are events and reactions are not.
+- **Reactions do not work in `poll` mode.** There is no notification to carry
+  them and no row for a poll to find. `reactionsSupported()` says so, the
+  snapshot passes it to the room as `reactionsEnabled`, and the tray is absent
+  rather than broken. `/api/health` already reports the effective mode, so
+  "why can nobody react" has a visible answer.
+- **The set of emoji is closed.** The server validates against the tray
+  instead of sanitising free text: free text delivered to everybody’s screen
+  is a graffiti wall, not a reaction.
+
 ## Sequence numbers
 
 `seq` is allocated inside the mutation's transaction with:

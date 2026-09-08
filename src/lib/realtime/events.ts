@@ -117,6 +117,81 @@ export const EVENT_SYNC_STRATEGY: Readonly<Record<SessionEventType, SyncStrategy
 /** Postgres NOTIFY channel. The payload is only a pointer - see publisher.ts. */
 export const REALTIME_CHANNEL = 'roarington_poker_events';
 
+/**
+ * Reactions: the one thing in this file that is not an event.
+ *
+ * A reaction is a moment, not a fact. It is never written down, so it has no
+ * `seq`, it is not replayed on reconnect, and it does not appear in the
+ * session's history - somebody who was looking sees it, somebody who arrives
+ * later does not, which is exactly how waving across a table works.
+ *
+ * That also means this channel carries the payload itself rather than a
+ * pointer, breaking the rule the event channel keeps. It has to: there is no
+ * row to go and read. The cost is that a lost notification loses the
+ * reaction, and for a moment that is the right trade - see subscriber.ts.
+ */
+export const REACTION_CHANNEL = 'roarington_poker_reactions';
+
+/**
+ * The tray, fixed on purpose.
+ *
+ * A full emoji picker in a planning room is an invitation to write essays in
+ * pictures at somebody. These eight are the ones a room actually needs, and
+ * the set is closed so the server can validate against it.
+ */
+export const REACTIONS = [
+  { emoji: '👍', label: 'Agreed' },
+  { emoji: '🎉', label: 'Nice' },
+  { emoji: '😂', label: 'Funny' },
+  { emoji: '🤯', label: 'Surprised' },
+  { emoji: '🤔', label: 'Not sure' },
+  { emoji: '🐌', label: 'This is dragging' },
+  { emoji: '☕', label: 'Break?' },
+  { emoji: '🎯', label: 'Spot on' },
+  { emoji: '💩', label: 'Rubbish' },
+] as const;
+
+export type ReactionEmoji = (typeof REACTIONS)[number]['emoji'];
+
+export function isReactionEmoji(value: unknown): value is ReactionEmoji {
+  return REACTIONS.some((reaction) => reaction.emoji === value);
+}
+
+export interface Reaction {
+  /** Client-side identity only: enough to animate one burst per reaction. */
+  readonly id: string;
+  readonly emoji: string;
+  readonly fromUserId: string;
+  readonly fromName: string;
+  /** Who it was aimed at, or null for the whole table. */
+  readonly toUserId: string | null;
+  readonly sentAt: string;
+}
+
+export interface ReactionNotification {
+  readonly sessionId: string;
+  readonly reaction: Reaction;
+}
+
+export function isReactionNotification(value: unknown): value is ReactionNotification {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate['sessionId'] !== 'string') return false;
+
+  const reaction = candidate['reaction'];
+  if (typeof reaction !== 'object' || reaction === null) return false;
+  const fields = reaction as Record<string, unknown>;
+
+  return (
+    typeof fields['id'] === 'string' &&
+    typeof fields['emoji'] === 'string' &&
+    typeof fields['fromUserId'] === 'string' &&
+    typeof fields['fromName'] === 'string' &&
+    typeof fields['sentAt'] === 'string' &&
+    (fields['toUserId'] === null || typeof fields['toUserId'] === 'string')
+  );
+}
+
 export interface RealtimeNotification {
   readonly sessionId: string;
   readonly seq: number;

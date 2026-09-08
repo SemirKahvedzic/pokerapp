@@ -28,7 +28,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { EstimationScaleType, TimerMode } from '@/generated/prisma/enums';
+import { EstimationScaleType, SessionView, TimerMode } from '@/generated/prisma/enums';
 import { ApiError, api } from '@/lib/api/client';
 import type { IntegrationSummary } from '@/lib/services/integration.service';
 import {
@@ -50,6 +50,67 @@ const TIMER_OPTIONS = [
 ] as const;
 
 const PER_STORY_PRESETS = [60, 120, 300] as const;
+
+/**
+ * The two room layouts, drawn rather than described.
+ *
+ * A sentence about "a round table with everyone seated around it" is a
+ * sentence; twelve divs in the shape of it is the thing itself, and the choice
+ * is purely visual, so the preview is the honest control.
+ */
+const VIEWS = [
+  {
+    value: SessionView.STANDARD,
+    label: 'Standard',
+    description: 'The story above a row of cards. Works on any screen.',
+  },
+  {
+    value: SessionView.TABLE,
+    label: 'Round table',
+    description: 'Everyone seated around the felt, cards dealt in front of them.',
+  },
+] as const;
+
+/** A miniature of each layout: same shapes, no data. */
+function ViewPreview({ view }: { view: SessionView }) {
+  if (view === SessionView.TABLE) {
+    return (
+      <span
+        aria-hidden="true"
+        className="relative mt-2 block h-16 rounded-md bg-surface-sunken"
+      >
+        <span className="absolute inset-x-[22%] inset-y-[26%] rounded-[50%] border border-table-border bg-table" />
+        {[0, 1, 2, 3, 4, 5].map((seat) => {
+          const angle = Math.PI / 2 + (seat / 6) * Math.PI * 2;
+          return (
+            <span
+              key={seat}
+              className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground"
+              style={{
+                left: `${50 + 38 * Math.cos(angle)}%`,
+                top: `${50 + 34 * Math.sin(angle)}%`,
+              }}
+            />
+          );
+        })}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-2 flex h-16 flex-col justify-center gap-1.5 rounded-md bg-surface-sunken p-2"
+    >
+      <span className="h-2 w-2/3 rounded-full bg-muted-foreground/60" />
+      <span className="flex gap-1">
+        {[0, 1, 2, 3, 4].map((card) => (
+          <span key={card} className="h-6 w-4 rounded-sm border border-border bg-table" />
+        ))}
+      </span>
+    </span>
+  );
+}
 
 export function CreateSessionForm({
   teams,
@@ -87,6 +148,7 @@ export function CreateSessionForm({
       scaleType: EstimationScaleType.FIBONACCI,
       autoReveal: true,
       pushEstimates: false,
+      view: SessionView.STANDARD,
       allowObservers: true,
       anonymousVoting: false,
       allowGuests: true,
@@ -211,8 +273,17 @@ export function CreateSessionForm({
               id="session-description"
               rows={3}
               placeholder="What are we sizing in this session?"
+              aria-invalid={!!form.formState.errors.description}
               {...form.register('description')}
             />
+            {/* The same missing slot as the password field had: this one only
+                fails past 2000 characters, which is rare and would have been
+                just as silent. */}
+            {form.formState.errors.description ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.description.message}
+              </p>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -306,6 +377,42 @@ export function CreateSessionForm({
                 <PokerCard key={value} value={value} size="sm" disabled />
               ))}
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Session view</CardTitle>
+          <CardDescription>
+            How the room looks. Voting is identical either way, and this cannot be changed
+            once the session exists.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {VIEWS.map((option) => {
+              const selected = (values.view ?? SessionView.STANDARD) === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => form.setValue('view', option.value)}
+                  aria-pressed={selected}
+                  className={`rounded-lg border p-3 text-left transition-colors ${
+                    selected
+                      ? 'border-primary bg-primary-subtle'
+                      : 'border-border hover:bg-muted'
+                  }`}
+                >
+                  <p className="text-sm font-medium">{option.label}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {option.description}
+                  </p>
+                  <ViewPreview view={option.value} />
+                </button>
+              );
+            })}
           </div>
         </CardContent>
       </Card>
@@ -419,8 +526,20 @@ export function CreateSessionForm({
               type="password"
               autoComplete="new-password"
               placeholder="Leave blank for no password"
+              aria-invalid={!!form.formState.errors.password}
               {...form.register('password')}
             />
+            {/*
+              This field had no error slot at all, so a password too short to
+              be accepted refused the submit, focused the field and said
+              nothing - the same dead end as the blank field, from the other
+              direction.
+            */}
+            {form.formState.errors.password ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.password.message}
+              </p>
+            ) : null}
             <p className="text-xs text-muted-foreground">
               Anyone joining will have to enter this as well as the code.
             </p>

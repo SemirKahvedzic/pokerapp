@@ -76,6 +76,14 @@ enum EstimationScaleType {
   CUSTOM
 }
 
+/// How the room is laid out. Cosmetic - it changes nothing about voting.
+enum SessionView {
+  /// The story above a row of cards, with people and stories in a side panel.
+  STANDARD
+  /// A round table with everyone seated around it and their cards on the felt.
+  TABLE
+}
+
 enum TimerMode {
   NONE
   COUNT_UP
@@ -273,15 +281,18 @@ model PlanningSession {
 
   // Access + behaviour
   passwordHash    String?
-  autoReveal      Boolean @default(true)
-  allowObservers  Boolean @default(true)
-  anonymousVoting Boolean @default(false)
-  allowGuests     Boolean @default(true)
-  isDemo          Boolean @default(false)
+  autoReveal      Boolean     @default(true)
+  allowObservers  Boolean     @default(true)
+  anonymousVoting Boolean     @default(false)
+  allowGuests     Boolean     @default(true)
+  isDemo          Boolean     @default(false)
   /// Write agreed estimates back to the tracker when the session finishes.
   /// Off by default: a team that estimates here but curates its backlog by
   /// hand should never get a surprise write into Jira.
-  pushEstimates   Boolean @default(false)
+  pushEstimates   Boolean     @default(false)
+  /// Chosen when the session is created, and fixed for its life: switching
+  /// layouts mid-vote would move every card on every screen at once.
+  view            SessionView @default(STANDARD)
 
   // Timer
   timerMode          TimerMode @default(COUNT_UP)

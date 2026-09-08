@@ -1,7 +1,7 @@
 import { prisma } from '../db';
 import { env } from '../env';
-import type { AnySessionEvent } from './events';
-import { createWakeSource } from './subscriber';
+import type { AnySessionEvent, Reaction } from './events';
+import { createWakeSource, subscribeToReactions } from './subscriber';
 
 /**
  * The SSE endpoint.
@@ -32,6 +32,18 @@ function frame(event: AnySessionEvent): string {
     '',
     '',
   ].join('\n');
+}
+
+/**
+ * A reaction frame, deliberately without an `id:`.
+ *
+ * The id is what the browser sends back as `Last-Event-ID`, so giving a
+ * reaction one would move the client's cursor past events it has not seen -
+ * and reactions have no sequence to move it to in the first place. Without an
+ * id the frame is delivered and forgotten, which is what a reaction is.
+ */
+function reactionFrame(reaction: Reaction): string {
+  return ['event: reaction', `data: ${JSON.stringify(reaction)}`, '', ''].join('\n');
 }
 
 async function readEventsSince(
@@ -80,6 +92,7 @@ export async function createSessionEventStream(
   const wake = await createWakeSource(sessionId);
   const startedAt = Date.now();
   let cursor = options.since;
+  let unsubscribeReactions: (() => void) | null = null;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -100,6 +113,7 @@ export async function createSessionEventStream(
       const shutdown = async () => {
         if (closed) return;
         closed = true;
+        unsubscribeReactions?.();
         await wake.close();
         try {
           controller.close();
@@ -114,6 +128,16 @@ export async function createSessionEventStream(
       // stream with a comment so proxies commit to the response immediately.
       send(`retry: 2000\n\n`);
       send(`: connected at seq ${cursor}\n\n`);
+
+      /*
+       * Reactions are pushed the instant they arrive rather than being picked
+       * up by the loop below: there is nothing in the database for the loop to
+       * find, and an emoji that turns up two seconds after the laugh is not
+       * worth sending. A no-op in poll mode.
+       */
+      unsubscribeReactions = await subscribeToReactions(sessionId, (reaction) => {
+        send(reactionFrame(reaction));
+      });
 
       try {
         while (!closed && !signal.aborted) {

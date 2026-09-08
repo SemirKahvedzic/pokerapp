@@ -137,6 +137,22 @@ export function canCompleteSession(actor: Actor, ctx: SessionAuthContext): boole
  * the summary page can come days later. Still the moderator's alone - a push
  * writes into Jira through their connection, under their name.
  */
+/**
+ * Throw an emoji across the table.
+ *
+ * Anyone at the table, including observers - watching a vote and having an
+ * opinion about it are not the same thing. Deliberately not administrators:
+ * being able to administer the instance does not put you in the room, and a
+ * reaction carries a name.
+ *
+ * Only while the session is live. Waving at a finished session would be
+ * shouting into an empty room, and nobody is there to see it.
+ */
+export function canSendReaction(actor: Actor, ctx: SessionAuthContext): boolean {
+  if (!isSessionLive(ctx.status)) return false;
+  return ctx.participantRole !== null || ctx.createdById === actor.id;
+}
+
 export function canPushEstimates(actor: Actor, ctx: SessionAuthContext): boolean {
   return isSessionModerator(actor, ctx);
 }

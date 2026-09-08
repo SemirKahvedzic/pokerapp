@@ -58,15 +58,17 @@ history survives a reorganisation.
 
 ### `planning_sessions`
 
-| Column                                  | Why it exists                                                                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `code`                                  | Unique, `ABC-234`. The thing people type                                                                                              |
-| `scaleValues String[]`                  | The actual card faces, **denormalised from `scaleType`**. If a preset is ever changed, historic sessions keep meaning what they meant |
-| `passwordHash`                          | Optional. Only `hasPassword` is ever exposed                                                                                          |
-| `currentStoryId`                        | Unique FK, `ON DELETE SET NULL` - the "what are we looking at" pointer                                                                |
-| `timerStartedAt` + `timerAccumulatedMs` | Elapsed time is banked on pause rather than ticked, so the value survives restarts and every client renders the same number           |
-| `eventSeq`                              | Per-session monotonic counter. See below - this column is load-bearing                                                                |
-| `isDemo`                                | Marks the seeded walkthrough session                                                                                                  |
+| Column                                  | Why it exists                                                                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `code`                                  | Unique, `ABC-234`. The thing people type                                                                                                   |
+| `scaleValues String[]`                  | The actual card faces, **denormalised from `scaleType`**. If a preset is ever changed, historic sessions keep meaning what they meant      |
+| `passwordHash`                          | Optional. Only `hasPassword` is ever exposed                                                                                               |
+| `currentStoryId`                        | Unique FK, `ON DELETE SET NULL` - the "what are we looking at" pointer                                                                     |
+| `timerStartedAt` + `timerAccumulatedMs` | Elapsed time is banked on pause rather than ticked, so the value survives restarts and every client renders the same number                |
+| `eventSeq`                              | Per-session monotonic counter. See below - this column is load-bearing                                                                     |
+| `isDemo`                                | Marks the seeded walkthrough session                                                                                                       |
+| `pushEstimates`                         | Whether finishing the session writes the agreed estimates back to the tracker. Off by default: it writes to a third party, so it is opt-in |
+| `view`                                  | Which room layout renders. Fixed at creation - switching mid-vote would move every card on every screen at once                            |
 
 Indexed on `(teamId, createdAt)`, `(createdById, createdAt)` and
 `(status, createdAt)` - the three ways sessions are listed.
@@ -94,13 +96,15 @@ inserting a duplicate row. `lastSeenAt` drives presence, and is indexed as
 
 ### `stories`
 
-| Column                                    | Notes                                                                                                                                                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `position Float`                          | **Fractional ordering.** A story dropped between two others is written at the midpoint, so a drag rewrites one row rather than renumbering the backlog |
-| `externalKey`                             | Unique per session, so importing the same Jira issue twice is impossible                                                                               |
-| `status`                                  | `PENDING → VOTING → REVEALED → ESTIMATED`, or `SKIPPED`                                                                                                |
-| `finalEstimate` + `finalNumericEstimate`  | The card face and its numeric projection. The projection is null for `?`, infinity and t-shirt sizes, which keeps them out of averages                 |
-| `votingStartedAt`, `estimationDurationMs` | Per-story timing for analytics                                                                                                                         |
+| Column                                    | Notes                                                                                                                                                           |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `position Float`                          | **Fractional ordering.** A story dropped between two others is written at the midpoint, so a drag rewrites one row rather than renumbering the backlog          |
+| `externalKey`                             | Unique per session, so importing the same Jira issue twice is impossible                                                                                        |
+| `status`                                  | `PENDING → VOTING → REVEALED → ESTIMATED`, or `SKIPPED`                                                                                                         |
+| `finalEstimate` + `finalNumericEstimate`  | The card face and its numeric projection. The projection is null for `?`, infinity and t-shirt sizes, which keeps them out of averages                          |
+| `votingStartedAt`, `estimationDurationMs` | Per-story timing for analytics                                                                                                                                  |
+| `integrationId`                           | The connection a story was imported through, so its estimate can go back the way it came. `ON DELETE SET NULL`: disconnecting a tracker must not delete stories |
+| `estimatePushedAt`                        | When the estimate reached the tracker. Compared against `finalizedAt` to tell "already written" from "written, then re-voted"                                   |
 
 Positions are only renumbered when repeated midpoint splits exhaust float
 precision, which `reorderStory` detects and handles.

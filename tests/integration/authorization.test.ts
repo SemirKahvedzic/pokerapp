@@ -52,6 +52,7 @@ async function scenario() {
     anonymousVoting: false,
     allowGuests: true,
     pushEstimates: false,
+    view: 'STANDARD',
     timerMode: 'COUNT_UP',
     perStorySeconds: null,
   });
@@ -281,6 +282,7 @@ describe('guests', () => {
         anonymousVoting: false,
         allowGuests: true,
         pushEstimates: false,
+        view: 'STANDARD',
         timerMode: 'COUNT_UP',
         perStorySeconds: null,
       }),
@@ -304,6 +306,7 @@ describe('guests', () => {
       anonymousVoting: false,
       allowGuests: false,
       pushEstimates: false,
+      view: 'STANDARD',
       timerMode: 'COUNT_UP',
       perStorySeconds: null,
     });
@@ -329,6 +332,7 @@ describe('password protected sessions', () => {
       anonymousVoting: false,
       allowGuests: true,
       pushEstimates: false,
+      view: 'STANDARD',
       timerMode: 'COUNT_UP',
       perStorySeconds: null,
     });
@@ -361,6 +365,7 @@ describe('password protected sessions', () => {
       anonymousVoting: false,
       allowGuests: true,
       pushEstimates: false,
+      view: 'STANDARD',
       timerMode: 'COUNT_UP',
       perStorySeconds: null,
     });
