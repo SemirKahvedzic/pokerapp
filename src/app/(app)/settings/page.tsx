@@ -11,10 +11,15 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { getActor } from '@/lib/api/actor';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { Plug } from 'lucide-react';
 
-export const metadata: Metadata = { title: 'Settings' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Settings',
+  description: 'Your profile and how the app looks.',
+  path: '/settings',
+});
 
 export default async function SettingsPage() {
   const actor = await getActor();

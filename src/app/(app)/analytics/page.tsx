@@ -10,9 +10,15 @@ import {
 import { StatCard } from '@/components/dashboard/stat-card';
 import { getActor } from '@/lib/api/actor';
 import { formatNumber, formatPercent } from '@/lib/format';
+import { pageMetadata } from '@/lib/seo';
 import { getAnalyticsOverview } from '@/lib/services/analytics.service';
 
-export const metadata: Metadata = { title: 'Analytics' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Analytics',
+  description:
+    'Estimation patterns across the sessions you took part in - estimate distribution, averages over time and consensus rate.',
+  path: '/analytics',
+});
 
 export default async function AnalyticsPage() {
   const actor = await getActor();

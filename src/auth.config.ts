@@ -17,6 +17,13 @@ import { GlobalRole } from '@/generated/prisma/enums';
  *
  * `/api/health` is here because an uptime check and a deploy verification step
  * have no credentials. It reports only whether the database is reachable.
+ *
+ * The last four are for machines that will never sign in: Googlebot fetching
+ * the sitemap, and Slack or LinkedIn fetching the sharing image and the icon
+ * when someone pastes a link. Behind the guard they answered 307 to a login
+ * page, which means an empty unfurl card and a sitemap Search Console reports
+ * as unreachable. Each is a fixed path - listing them as prefixes would make
+ * `/iconography` public too.
  */
 const PUBLIC_ROUTES = [
   '/',
@@ -25,6 +32,11 @@ const PUBLIC_ROUTES = [
   '/join',
   '/demo',
   '/api/health',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/opengraph-image',
+  '/icon',
+  '/apple-icon',
 ] as const;
 
 /**

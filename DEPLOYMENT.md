@@ -121,6 +121,7 @@ That is genuinely all. Everything else has a working default.
 
 | Name                                    | Why you might set it                                                            |
 | --------------------------------------- | ------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`                  | Canonical origin for canonical links, og:image and sitemap.xml — see below      |
 | `NEXT_PUBLIC_DEMO_MODE`                 | `true` shows the demo-session button on the login page. Off by default          |
 | `ALLOW_GUEST_ACCESS`                    | `false` requires an account to join. Default `true`                             |
 | `REALTIME_MODE`                         | `poll` if you cannot get a direct connection at all                             |
@@ -132,6 +133,16 @@ That is genuinely all. Everything else has a working default.
 
 There is deliberately **no `AUTH_URL`**: Auth.js derives the origin from the
 request, and `AUTH_TRUST_HOST` already defaults to true.
+
+`NEXT_PUBLIC_SITE_URL` is the one origin that cannot be derived that way. It
+ends up in canonical links, `og:image` and `sitemap.xml`, and on Vercel the
+request host may be a per-deployment preview domain — a canonical URL pointing
+at `pokerapp-a1b2c3.vercel.app` tells Google the preview is the real site. Set
+it to the production domain once. Left unset it falls back to
+`VERCEL_PROJECT_PRODUCTION_URL`, which is right for a single-domain project and
+wrong as soon as a custom domain is added. Like every `NEXT_PUBLIC_*` variable it is
+inlined at build time and the two public pages are prerendered, so changing it
+takes a redeploy rather than a restart.
 
 An OAuth provider only appears on the login page when **both** of its
 variables are set, so leaving them blank simply hides the button.

@@ -7,8 +7,12 @@ import { JoinSessionCard } from '@/components/sessions/join-session-card';
 import { getActor } from '@/lib/api/actor';
 import { normalizeSessionCode } from '@/lib/auth/constants';
 import { prisma } from '@/lib/db';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = { title: 'Join a session' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Join a session',
+  description: 'Join this Planning Poker session with the code you were given.',
+});
 
 /**
  * The invite-link landing page.

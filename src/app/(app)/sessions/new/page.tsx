@@ -3,9 +3,15 @@ import { redirect } from 'next/navigation';
 
 import { CreateSessionForm } from '@/components/sessions/create-session-form';
 import { getActor } from '@/lib/api/actor';
+import { pageMetadata } from '@/lib/seo';
 import { listTeamsForActor } from '@/lib/services/team.service';
 
-export const metadata: Metadata = { title: 'New planning session' };
+export const metadata: Metadata = pageMetadata({
+  title: 'New planning session',
+  description:
+    'Set up a Planning Poker room: name it, choose the deck everyone votes with and pick a timer.',
+  path: '/sessions/new',
+});
 
 export default async function NewSessionPage() {
   const actor = await getActor();

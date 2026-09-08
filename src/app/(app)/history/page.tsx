@@ -7,11 +7,16 @@ import { SessionList } from '@/components/sessions/session-list';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SessionStatus } from '@/generated/prisma/enums';
 import { getActor } from '@/lib/api/actor';
+import { pageMetadata } from '@/lib/seo';
 import { listSessionsForActor } from '@/lib/services/session.service';
 import { listTeamsForActor } from '@/lib/services/team.service';
 import { listSessionsQuerySchema } from '@/lib/validation/session';
 
-export const metadata: Metadata = { title: 'History' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Session history',
+  description: 'Every session you took part in, with the estimate the team agreed on.',
+  path: '/history',
+});
 
 export default async function HistoryPage({
   searchParams,

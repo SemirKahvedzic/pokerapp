@@ -7,10 +7,16 @@ import { SessionList } from '@/components/sessions/session-list';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { getActor } from '@/lib/api/actor';
+import { pageMetadata } from '@/lib/seo';
 import { listSessionsForActor } from '@/lib/services/session.service';
 import { listSessionsQuerySchema } from '@/lib/validation/session';
 
-export const metadata: Metadata = { title: 'Planning sessions' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Planning sessions',
+  description:
+    'Every Planning Poker session you can access, with its status, team and join code.',
+  path: '/sessions',
+});
 
 export default async function SessionsPage({
   searchParams,

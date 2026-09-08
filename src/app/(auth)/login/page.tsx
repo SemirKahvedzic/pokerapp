@@ -6,8 +6,15 @@ import { AuthSwitchLink } from '@/components/auth/auth-switch-link';
 import { LoginForm } from '@/components/auth/login-form';
 import { Skeleton } from '@/components/ui/skeleton';
 import { enabledOAuthProviders } from '@/lib/env';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = { title: 'Sign in' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Sign in',
+  description:
+    'Sign in to Roarington Poker to run and join Planning Poker sessions - hidden voting, live reveals and a record of every estimate.',
+  path: '/login',
+  indexable: true,
+});
 
 export default function LoginPage() {
   return (

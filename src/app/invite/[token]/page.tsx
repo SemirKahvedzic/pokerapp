@@ -6,9 +6,13 @@ import { AcceptInviteCard } from '@/components/teams/accept-invite-card';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { getActor } from '@/lib/api/actor';
+import { pageMetadata } from '@/lib/seo';
 import { previewTeamInvite } from '@/lib/services/team.service';
 
-export const metadata: Metadata = { title: 'Team invite' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Team invite',
+  description: 'Accept an invitation to join a team on Roarington Poker.',
+});
 
 /**
  * Where an invite link lands.

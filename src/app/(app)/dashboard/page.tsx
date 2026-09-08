@@ -19,11 +19,17 @@ import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { getActor } from '@/lib/api/actor';
 import { formatDurationMinutes, formatNumber, formatPercent } from '@/lib/format';
+import { pageMetadata } from '@/lib/seo';
 import { getDashboardStats } from '@/lib/services/analytics.service';
 import { listSessionsForActor } from '@/lib/services/session.service';
 import { listTeamsForActor } from '@/lib/services/team.service';
 
-export const metadata: Metadata = { title: 'Dashboard' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Dashboard',
+  description:
+    'Your planning at a glance - sessions you can open, what the team estimated recently and the quickest way into a room.',
+  path: '/dashboard',
+});
 
 const QUICK_ACTIONS = [
   {

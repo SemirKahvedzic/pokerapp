@@ -16,6 +16,8 @@
  * agree on a number.
  */
 
+import { SUIT_PATHS } from '@/lib/suit-paths';
+
 /** One tile of the suit field, in SVG user units (so, in CSS pixels). */
 const TILE = 340;
 
@@ -41,22 +43,11 @@ export function PageBackdrop() {
         focusable="false"
       >
         <defs>
-          {/* Each suit is drawn in a 24-unit box so one scale factor sizes it. */}
-          <g id="backdrop-spade">
-            <path d="M12 1.8c0 0-8.4 6.3-8.4 11.4 0 2.9 2 4.9 4.5 4.9 1.4 0 2.5-.6 3.2-1.5-.2 2.5-1.1 4.2-2.7 5.6h6.8c-1.6-1.4-2.5-3.1-2.7-5.6.7.9 1.8 1.5 3.2 1.5 2.5 0 4.5-2 4.5-4.9C20.4 8.1 12 1.8 12 1.8Z" />
-          </g>
-          <g id="backdrop-heart">
-            <path d="M12 21.4S2.4 15.2 2.4 8.8C2.4 5.6 4.9 3 8.1 3c1.9 0 3.2 1 3.9 2.1.7-1.1 2-2.1 3.9-2.1 3.2 0 5.7 2.6 5.7 5.8 0 6.4-9.6 12.6-9.6 12.6Z" />
-          </g>
-          <g id="backdrop-club">
-            <circle cx="12" cy="7.2" r="3.8" />
-            <circle cx="7.4" cy="13.8" r="3.8" />
-            <circle cx="16.6" cy="13.8" r="3.8" />
-            <path d="M10.6 13.2c0 4.3-.5 6.8-2 8.6h6.8c-1.5-1.8-2-4.3-2-8.6Z" />
-          </g>
-          <g id="backdrop-diamond">
-            <path d="M12 1.6 20.6 12 12 22.4 3.4 12Z" />
-          </g>
+          {/* Each suit is drawn in a 24-unit box, so one scale factor sizes any
+              of them. The Open Graph image draws the same four paths. */}
+          {Object.entries(SUIT_PATHS).map(([suit, path]) => (
+            <path key={suit} id={`backdrop-${suit}`} d={path} />
+          ))}
 
           {/*
             The tile is rotated as a whole rather than square to the viewport:

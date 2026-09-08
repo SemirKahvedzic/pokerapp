@@ -36,10 +36,22 @@ describe('isPublicRoute', () => {
     }
   });
 
+  it('lets a crawler fetch the files a crawler needs', () => {
+    // A 307 to the login page here is an empty unfurl card in Slack and a
+    // sitemap Search Console cannot read.
+    expect(isPublicRoute('/robots.txt')).toBe(true);
+    expect(isPublicRoute('/sitemap.xml')).toBe(true);
+    expect(isPublicRoute('/opengraph-image')).toBe(true);
+    expect(isPublicRoute('/icon')).toBe(true);
+    expect(isPublicRoute('/apple-icon')).toBe(true);
+  });
+
   it('does not treat a lookalike prefix as public', () => {
     // The guard is a prefix match, so anything that merely starts with the
     // same letters must not slip through.
     expect(isPublicRoute('/inviteers')).toBe(false);
     expect(isPublicRoute('/joinery')).toBe(false);
+    expect(isPublicRoute('/iconography')).toBe(false);
+    expect(isPublicRoute('/sitemap.xml.bak')).toBe(false);
   });
 });

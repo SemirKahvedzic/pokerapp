@@ -7,8 +7,15 @@ import { JoinByCodeForm } from '@/components/sessions/join-by-code-form';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getActor } from '@/lib/api/actor';
 import { publicEnv } from '@/lib/env';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = { title: 'Join a session' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Join a session',
+  description:
+    'Enter the session code your Scrum Master shared and join the Planning Poker room.',
+  path: '/join',
+  indexable: true,
+});
 
 export default async function JoinPage() {
   const actor = await getActor();

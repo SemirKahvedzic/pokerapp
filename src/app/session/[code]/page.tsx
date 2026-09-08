@@ -6,9 +6,13 @@ import { getActor } from '@/lib/api/actor';
 import { normalizeSessionCode } from '@/lib/auth/constants';
 import { canViewSession } from '@/lib/auth/permissions';
 import { prisma } from '@/lib/db';
+import { pageMetadata } from '@/lib/seo';
 import { toAuthContext } from '@/lib/session/snapshot';
 
-export const metadata: Metadata = { title: 'Session' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Planning room',
+  description: 'Vote on the current story, reveal together and agree on an estimate.',
+});
 
 /**
  * The room.

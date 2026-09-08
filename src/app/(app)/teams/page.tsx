@@ -3,9 +3,15 @@ import { redirect } from 'next/navigation';
 
 import { TeamsView } from '@/components/teams/teams-view';
 import { getActor } from '@/lib/api/actor';
+import { pageMetadata } from '@/lib/seo';
 import { listTeamsForActor } from '@/lib/services/team.service';
 
-export const metadata: Metadata = { title: 'Teams' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Teams',
+  description:
+    'Create teams, manage members and leads, and invite people who have no account yet.',
+  path: '/teams',
+});
 
 export default async function TeamsPage() {
   const actor = await getActor();

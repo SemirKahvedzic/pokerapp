@@ -3,10 +3,16 @@ import { redirect } from 'next/navigation';
 
 import { IntegrationsSettings } from '@/components/settings/integrations-settings';
 import { getActor } from '@/lib/api/actor';
+import { pageMetadata } from '@/lib/seo';
 import { listIntegrations } from '@/lib/services/integration.service';
 import { listTeamsForActor } from '@/lib/services/team.service';
 
-export const metadata: Metadata = { title: 'Integrations' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Integrations',
+  description:
+    'Connect an issue tracker to import stories and push agreed estimates back.',
+  path: '/settings/integrations',
+});
 
 export default async function IntegrationsPage() {
   const actor = await getActor();

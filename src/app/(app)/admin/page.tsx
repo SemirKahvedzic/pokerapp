@@ -7,11 +7,16 @@ import { StatCard } from '@/components/dashboard/stat-card';
 import { GlobalRole } from '@/generated/prisma/enums';
 import { getActor } from '@/lib/api/actor';
 import { prisma } from '@/lib/db';
+import { pageMetadata } from '@/lib/seo';
 import { listSessionsForActor } from '@/lib/services/session.service';
 import { listUsers } from '@/lib/services/user.service';
 import { listSessionsQuerySchema } from '@/lib/validation/session';
 
-export const metadata: Metadata = { title: 'Admin' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Administration',
+  description: 'Users, activity and application-wide settings.',
+  path: '/admin',
+});
 
 export default async function AdminPage() {
   const actor = await getActor();

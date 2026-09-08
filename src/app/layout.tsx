@@ -4,6 +4,14 @@ import type { ReactNode } from 'react';
 
 import { PageBackdrop } from '@/components/layout/page-backdrop';
 import { Providers } from '@/components/providers';
+import {
+  OG_IMAGE,
+  OG_IMAGE_ALT,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TAGLINE,
+  siteOrigin,
+} from '@/lib/seo';
 import { DEFAULT_THEME, THEME_COLORS } from '@/lib/theme';
 
 import './globals.css';
@@ -19,13 +27,53 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  /**
+   * Absolute base for canonical links and og:image. Relative metadata paths
+   * are resolved against it, and social crawlers accept nothing else.
+   */
+  metadataBase: new URL(siteOrigin()),
+
   title: {
-    default: 'Roarington Poker',
-    template: '%s · Roarington Poker',
+    /* Only the redirecting root and the error pages fall back to this, and
+       for those "Roarington Poker" alone says nothing about what it is. */
+    default: `${SITE_NAME} - ${SITE_TAGLINE}`,
+    template: `%s · ${SITE_NAME}`,
   },
-  description:
-    'Run fast, focused Planning Poker sessions for your engineering team - hidden voting, live reveals and a record of every estimate.',
-  applicationName: 'Roarington Poker',
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} - ${SITE_TAGLINE}`,
+    description: SITE_DESCRIPTION,
+    url: '/',
+    images: [
+      {
+        url: OG_IMAGE.path,
+        width: OG_IMAGE.width,
+        height: OG_IMAGE.height,
+        alt: OG_IMAGE_ALT,
+      },
+    ],
+    locale: 'en_US',
+  },
+
+  /*
+   * No twitter:image of its own. X falls back to og:image, and the second
+   * declaration would only be a second file to keep in step.
+   */
+  twitter: {
+    card: 'summary_large_image',
+    title: `${SITE_NAME} - ${SITE_TAGLINE}`,
+    description: SITE_DESCRIPTION,
+  },
+
+  /*
+   * The application is private by default and pages opt in through
+   * `pageMetadata({ indexable: true })` - see src/lib/seo.ts for why that
+   * direction and not the other.
+   */
   robots: { index: false, follow: false },
 };
 

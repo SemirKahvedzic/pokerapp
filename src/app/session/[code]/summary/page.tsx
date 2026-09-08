@@ -5,9 +5,13 @@ import { SessionSummaryView } from '@/components/sessions/session-summary-view';
 import { getActor } from '@/lib/api/actor';
 import { normalizeSessionCode } from '@/lib/auth/constants';
 import { isAppError } from '@/lib/api/errors';
+import { pageMetadata } from '@/lib/seo';
 import { getSessionSummary } from '@/lib/services/summary.service';
 
-export const metadata: Metadata = { title: 'Session summary' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Session summary',
+  description: 'What the team estimated in this session, story by story.',
+});
 
 export default async function SessionSummaryPage({
   params,

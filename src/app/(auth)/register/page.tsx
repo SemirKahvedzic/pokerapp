@@ -4,8 +4,15 @@ import { Suspense } from 'react';
 import { AuthSwitchLink } from '@/components/auth/auth-switch-link';
 import { RegisterForm } from '@/components/auth/register-form';
 import { Skeleton } from '@/components/ui/skeleton';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = { title: 'Create an account' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Create an account',
+  description:
+    'Create an account and start running Planning Poker sessions with your team in minutes.',
+  path: '/register',
+  indexable: true,
+});
 
 export default function RegisterPage() {
   return (
