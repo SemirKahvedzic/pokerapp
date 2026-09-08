@@ -14,7 +14,7 @@ export default async function JoinPage() {
   const actor = await getActor();
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-sunken">
+    <div className="flex min-h-dvh flex-col">
       <header className="gutter-x py-6 [--gutter:1.5rem]">
         <Link
           href={actor && !actor.isGuest ? '/dashboard' : '/login'}

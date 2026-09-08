@@ -30,7 +30,7 @@ export default async function TeamInvitePage({
   const registerHref = `/register?callbackUrl=${encodeURIComponent(`/invite/${token}`)}`;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-sunken">
+    <div className="flex min-h-dvh flex-col">
       <header className="gutter-x py-6 [--gutter:1.5rem]">
         <Link
           href="/"

@@ -172,7 +172,7 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
   );
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
+    <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
         {/*
           Seven controls do not fit across a phone. Everything that is not

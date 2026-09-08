@@ -55,7 +55,7 @@ export default async function JoinByLinkPage({
     : false;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-sunken">
+    <div className="flex min-h-dvh flex-col">
       <header className="gutter-x py-6 [--gutter:1.5rem]">
         <Link
           href="/"

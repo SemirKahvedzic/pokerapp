@@ -81,6 +81,28 @@
   --chart-axis: oklch(0.8 0.008 265);
   --chart-ink: oklch(0.53 0.02 266);
 
+  /*
+   * Page backdrop
+   * -------------
+   * The field of card suits and the edge glow that sits behind every page.
+   * All of it is near-threshold on purpose: it should read as texture at the
+   * edge of vision and disappear while someone is reading a story title, so
+   * the ink stays under a tenth of full strength and the glows are anchored
+   * off-screen where they cannot wash out the middle of the page, which is
+   * where the cards are.
+   *
+   * The light theme carries the higher ink figure of the two. Violet on a
+   * near-white ground gains far less perceived contrast per unit of alpha
+   * than a pale ink laid over a deep surface does, so matching the dark
+   * theme's number here would have left the suits invisible.
+   */
+  --backdrop-ink: oklch(0.53 0.2 274);
+  --backdrop-ink-opacity: 0.085;
+  --backdrop-glow: oklch(0.53 0.2 274 / 0.09);
+  --backdrop-glow-alt: oklch(0.6 0.15 240 / 0.07);
+  --backdrop-line: oklch(0.53 0.2 274 / 0.09);
+  --backdrop-card: oklch(0.53 0.2 274 / 0.025);
+
   --radius: 0.625rem;
 
   --shadow-subtle: 0 1px 2px 0 oklch(0.21 0.02 266 / 0.05);
@@ -146,6 +168,15 @@
   --chart-grid: oklch(0.3 0.015 266);
   --chart-axis: oklch(0.38 0.015 266);
   --chart-ink: oklch(0.7 0.015 266);
+
+  /* The dark page has room for a stronger glow: the same alpha over a deep
+     surface reads as depth rather than as a smudge. */
+  --backdrop-ink: oklch(0.72 0.13 277);
+  --backdrop-ink-opacity: 0.07;
+  --backdrop-glow: oklch(0.6 0.19 277 / 0.22);
+  --backdrop-glow-alt: oklch(0.58 0.15 215 / 0.16);
+  --backdrop-line: oklch(0.78 0.07 277 / 0.1);
+  --backdrop-card: oklch(0.8 0.06 277 / 0.03);
 
   --shadow-subtle: 0 1px 2px 0 oklch(0 0 0 / 0.3);
   --shadow-raised: 0 1px 3px 0 oklch(0 0 0 / 0.4), 0 1px 2px -1px oklch(0 0 0 / 0.3);

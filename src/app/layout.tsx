@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
 
+import { PageBackdrop } from '@/components/layout/page-backdrop';
 import { Providers } from '@/components/providers';
 import { DEFAULT_THEME, THEME_COLORS } from '@/lib/theme';
 
@@ -64,8 +65,21 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
       className={`${inter.variable} ${DEFAULT_THEME}`}
     >
-      <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
+      {/*
+        `isolate` is what puts the backdrop between the body's own background
+        and the page: without a stacking context here, a negative z-index
+        child is painted behind that background and never seen.
+      */}
+      <body className="relative isolate min-h-dvh bg-background font-sans text-foreground antialiased">
         <Providers>{children}</Providers>
+        {/*
+          Last, not first, though it paints behind either way: a sibling
+          inserted ahead of `Providers` makes React reconcile the old
+          provider against the new element by position and remount it, and a
+          remounted next-themes provider creates its pre-paint <script> on the
+          client - which React refuses to run and warns about.
+        */}
+        <PageBackdrop />
       </body>
     </html>
   );
