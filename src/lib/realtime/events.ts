@@ -136,7 +136,7 @@ export const REACTION_CHANNEL = 'roarington_poker_reactions';
  * The tray, fixed on purpose.
  *
  * A full emoji picker in a planning room is an invitation to write essays in
- * pictures at somebody. These eight are the ones a room actually needs, and
+ * pictures at somebody. These twelve are the ones a room actually needs, and
  * the set is closed so the server can validate against it.
  */
 export const REACTIONS = [
@@ -149,6 +149,9 @@ export const REACTIONS = [
   { emoji: '☕', label: 'Break?' },
   { emoji: '🎯', label: 'Spot on' },
   { emoji: '💩', label: 'Rubbish' },
+  { emoji: '🍌', label: 'Bananas' },
+  { emoji: '🐵', label: 'Monkey business' },
+  { emoji: '🤖', label: 'Beep boop' },
 ] as const;
 
 export type ReactionEmoji = (typeof REACTIONS)[number]['emoji'];
